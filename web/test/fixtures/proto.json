@@ -1,0 +1,250 @@
+{
+ "client": [
+  {
+   "name": "input",
+   "hex": "0101711101001804",
+   "want": {
+    "buttons": 24,
+    "frame": 70001,
+    "move": 4
+   }
+  },
+  {
+   "name": "report",
+   "hex": "010280020000030100000000000000ffffffffffffffffefcdab8967452381",
+   "want": {
+    "first": 640,
+    "sums": [
+     "0000000000000001",
+     "ffffffffffffffff",
+     "8123456789abcdef"
+    ]
+   }
+  },
+  {
+   "name": "ping",
+   "hex": "0103030000000500000000010000",
+   "want": {
+    "seq": 3,
+    "time": 1099511627781
+   }
+  }
+ ],
+ "server": [
+  {
+   "name": "snapshot",
+   "hex": "018270110100efcdab89674523810811051100041105110019110511002211051100341100110009110011001211001100240205020139",
+   "want": {
+    "checksum": "8123456789abcdef",
+    "count": 8,
+    "frame": 70000,
+    "history": [
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 0,
+      "m0": 5,
+      "m1": 0,
+      "source": [
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 1,
+      "m0": 5,
+      "m1": 0,
+      "source": [
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 2,
+      "m0": 5,
+      "m1": 0,
+      "source": [
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 3,
+      "m0": 5,
+      "m1": 0,
+      "source": [
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 0,
+      "m0": 0,
+      "m1": 0,
+      "source": [
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 1,
+      "m0": 0,
+      "m1": 0,
+      "source": [
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "forfeit": 2,
+      "m0": 0,
+      "m1": 0,
+      "source": [
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 2,
+      "b1": 2,
+      "forfeit": 3,
+      "m0": 5,
+      "m1": 1,
+      "source": [
+       1,
+       2
+      ]
+     }
+    ],
+    "type": 130
+   }
+  },
+  {
+   "name": "matchStart",
+   "hex": "0181010101001032547698badcfed20400002a50fe000301020304050607ff",
+   "want": {
+    "chars": [
+     1,
+     0
+    ],
+    "frame": 1234,
+    "inputDelay": 3,
+    "resumed": true,
+    "roomID": "01020304050607ff",
+    "seed": "fedcba9876543210",
+    "slot": 1,
+    "tickNanos": 16666666,
+    "type": 129
+   }
+  },
+  {
+   "name": "fullState",
+   "hex": "01830173e7094f10eb7b431032547698badcfe90010000bc0c000001010000604401000000000000000000000000004c040000000000000101060100000100000074d00100000000000000000000000000b60300002300000000ff0604000005050400",
+   "want": {
+    "checksum": "437beb104f09e773",
+    "reason": 1,
+    "state": {
+     "frame": 400,
+     "matchResult": 0,
+     "p": [
+      {
+       "action": 6,
+       "actionFrame": 0,
+       "bufMove": 0,
+       "bufTimer": 0,
+       "char": 1,
+       "contact": 0,
+       "crouching": 0,
+       "facing": 1,
+       "health": 1100,
+       "move": 1,
+       "prevMove": 1,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 83040,
+       "y": 0
+      },
+      {
+       "action": 6,
+       "actionFrame": 35,
+       "bufMove": 5,
+       "bufTimer": 4,
+       "char": 0,
+       "contact": 0,
+       "crouching": 0,
+       "facing": -1,
+       "health": 950,
+       "move": 4,
+       "prevMove": 5,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 118900,
+       "y": 0
+      }
+     ],
+     "phase": 1,
+     "phaseTimer": 0,
+     "round": 1,
+     "roundResult": 0,
+     "roundTimer": 3260
+    },
+    "type": 131
+   }
+  },
+  {
+   "name": "pong",
+   "hex": "01840900000005000000000100004d000000",
+   "want": {
+    "frame": 77,
+    "seq": 9,
+    "time": 1099511627781,
+    "type": 132
+   }
+  },
+  {
+   "name": "error",
+   "hex": "0185040016756e6b6e6f776e206d6f7665206f7220627574746f6e",
+   "want": {
+    "code": 4,
+    "text": "unknown move or button",
+    "type": 133
+   }
+  },
+  {
+   "name": "matchEnd",
+   "hex": "01860102e11000000d000000000000f0",
+   "want": {
+    "checksum": "f00000000000000d",
+    "frame": 4321,
+    "reason": 1,
+    "result": 2,
+    "type": 134
+   }
+  },
+  {
+   "name": "notice",
+   "hex": "01870101",
+   "want": {
+    "code": 1,
+    "slot": 1,
+    "type": 135
+   }
+  }
+ ]
+}

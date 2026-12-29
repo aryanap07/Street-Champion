@@ -1,0 +1,10 @@
+{
+  "name": "streetchampion-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/unit/*.test.mjs",
+    "test:net": "node --test test/net/*.test.mjs",
+    "test:browser": "node --test test/browser/*.test.mjs"
+  }
+}

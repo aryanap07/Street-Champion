@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "arena_width": 800,
+  "start_x": [300, 500],
+  "rounds_to_win": 2,
+  "max_rounds": 5,
+  "round_frames": 3600,
+  "intro_frames": 60,
+  "round_end_frames": 120,
+  "block_damage_percent": 12,
+  "input_buffer_frames": 4,
+  "throw_tech_window": 7,
+  "throw_tech_recovery": 18,
+  "throw_tech_pushback": 1500,
+  "landing_frames": 3,
+  "friction": 90,
+  "air_hit_velocity": 1100,
+  "air_hit_knockdown": 30
+}

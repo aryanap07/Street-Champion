@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "id": "brug_tallow",
+  "name": "Brug Tallow",
+  "blurb": "Candle-maker with wax-hardened forearms. Slow, sturdy, dangerous up close.",
+  "health": 1100,
+  "walk_forward": 520,
+  "walk_back": 430,
+  "jump_velocity": 2100,
+  "jump_drift": 760,
+  "gravity": 125,
+  "push_half_width": 21,
+  "push_height": 60,
+  "stand_hurt": [[-21, 0, 42, 92]],
+  "crouch_hurt": [[-23, 0, 46, 62]],
+  "air_hurt": [[-21, 8, 42, 80]],
+  "down_hurt": [[-36, 0, 72, 22]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 5,
+      "active": 3,
+      "recovery": 9,
+      "damage": 60,
+      "damage_spread": 0,
+      "hitstun": 14,
+      "blockstun": 10,
+      "knockback_hit": 800,
+      "knockback_block": 1000,
+      "cancel": {
+        "from": 5,
+        "to": 11,
+        "on": "contact",
+        "into": ["heavy_kick"]
+      },
+      "frames": [
+        {"from": 0, "to": 4, "hurt": [[-21, 0, 42, 92]]},
+        {"from": 5, "to": 7, "hurt": [[-21, 0, 42, 92], [21, 58, 20, 14]], "hit": [[20, 58, 30, 14]]},
+        {"from": 8, "to": 16, "hurt": [[-21, 0, 42, 92]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "high",
+      "air_usable": false,
+      "startup": 14,
+      "active": 4,
+      "recovery": 20,
+      "damage": 155,
+      "damage_spread": 0,
+      "hitstun": 25,
+      "blockstun": 18,
+      "knockback_hit": 1700,
+      "knockback_block": 1800,
+      "frames": [
+        {"from": 0, "to": 13, "hurt": [[-21, 0, 42, 92]]},
+        {"from": 14, "to": 17, "hurt": [[-21, 0, 42, 92], [21, 40, 28, 40]], "hit": [[20, 36, 40, 48]]},
+        {"from": 18, "to": 37, "hurt": [[-21, 0, 42, 92]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 6,
+      "active": 3,
+      "recovery": 11,
+      "damage": 60,
+      "damage_spread": 0,
+      "hitstun": 16,
+      "blockstun": 12,
+      "knockback_hit": 850,
+      "knockback_block": 1050,
+      "frames": [
+        {"from": 0, "to": 5, "hurt": [[-21, 0, 42, 92]]},
+        {"from": 6, "to": 8, "hurt": [[-21, 0, 42, 92], [21, 0, 22, 16]], "hit": [[20, 0, 32, 16]]},
+        {"from": 9, "to": 19, "hurt": [[-21, 0, 42, 92]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 11,
+      "active": 6,
+      "recovery": 22,
+      "damage": 145,
+      "damage_spread": 0,
+      "hitstun": 26,
+      "blockstun": 18,
+      "knockback_hit": 2000,
+      "knockback_block": 2000,
+      "frames": [
+        {"from": 0, "to": 10, "hurt": [[-21, 0, 42, 92]]},
+        {"from": 11, "to": 16, "hurt": [[-21, 0, 42, 92], [21, 20, 30, 26]], "hit": [[20, 20, 42, 28]]},
+        {"from": 17, "to": 38, "hurt": [[-21, 0, 42, 92]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 3,
+      "recovery": 24,
+      "damage": 150,
+      "damage_spread": 0,
+      "hitstun": 45,
+      "blockstun": 0,
+      "knockback_hit": 1800,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-21, 0, 42, 92]]},
+        {"from": 3, "to": 5, "hurt": [[-21, 0, 42, 92]], "hit": [[14, 20, 34, 44]]},
+        {"from": 6, "to": 29, "hurt": [[-21, 0, 42, 92]]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { display: grid; place-items: center; }
+canvas { display: block; image-rendering: pixelated; }
+#note { position: fixed; inset: auto 0 1em; margin: 0; text-align: center; color: #999; font: 14px monospace; }
