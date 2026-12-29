@@ -18,7 +18,7 @@
 
 Fight the computer, or another player online. Everything you see and hear is made by code when the page opens. Both
 fighters, both stages and the crowd are 84 KB of JavaScript. The synthesizer, the music and every punch are another 24
-KB. The animation above is only a recording of it, and takes up more than 30 times the space of the art.
+KB. The animation above is only a recording of it, and takes up more than 40 times the space of the art.
 
 ## Pick a side
 
@@ -72,7 +72,7 @@ if the server disagrees, and the two compare checksums to be sure they are watch
 To see what the rules see, pause a PRACTICE match and turn on SHOW BOXES. Blue can be hit, red hits.
 
 <p align="center">
-  <img src="web/docs/boxes.gif" width="560" alt="A fight with the hit and hurt boxes drawn over the fighters, ending in a knockout">
+  <img src="web/docs/boxes.gif" width="560" alt="A fight with boxes drawn over the fighters, blue where they can be hit and red where an attack lands">
 </p>
 
 Good places to start reading:
