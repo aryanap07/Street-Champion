@@ -1,4 +1,3 @@
-// The page as a whole: drawing never fails, reads only its own files, and keeps the token quiet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -93,9 +92,12 @@ test('every screen draws, and all its text exists in the font and fits', async (
   for (const [, s] of text.matchAll(/'([A-Z][A-Z0-9 ,.:'?!()\-/\\>]{5,})'/g)) for (const ch of s.replaceAll('\\', '')) assert.ok(ch === ' ' || hasGlyph(ch), `${ch} in ${s}`);
 });
 
+// Compares the host, not the text: 'wss://play.example.com.evil.net' must not pass as the game's own address.
+const playHost = (u) => { try { const p = new URL(u); return p.protocol === 'wss:' && p.host === 'play.example.com'; } catch { return false; } };
+
 test('nothing is loaded from elsewhere', () => {
   for (const f of served) for (const [url] of readFileSync(WEB + f, 'utf8').matchAll(/\b(?:https?|wss?):\/\/[^\s'"`)]+/g)) {
-    const known = url.startsWith('http://www.w3.org/2000/svg') || url.startsWith('wss://play.example.com') || (f === 'js/main.js' && url.startsWith('ws://${location.hostname}')) || (f === 'wasm_exec.js') || f === 'serve.mjs';
+    const known = url.startsWith('http://www.w3.org/2000/svg') || playHost(url) || (f === 'js/main.js' && url.startsWith('ws://${location.hostname}')) || (f === 'wasm_exec.js') || f === 'serve.mjs';
     assert.ok(known, `${f}: ${url}`);
   }
   // docs/ holds the pictures of the README; the game must not use them.
