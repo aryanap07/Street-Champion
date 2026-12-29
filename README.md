@@ -1,9 +1,44 @@
-# Street Champion
+<h1 align="center">Street Champion</h1>
 
-A one-on-one fighting game in the style of mid-90s arcade boards. It runs in the browser, against the computer or
-another player online. There is no engine underneath, and the game loads no images or sound files.
+<p align="center">
+  A fighting game in the style of the mid-90s arcades. It runs in your browser,<br>
+  with no engine, no sprite sheets and no sound files behind it.
+</p>
 
-<img src="web/docs/fight.gif" width="600" alt="A round at the harbour, ending in a knockout">
+<p align="center">
+  <img src="web/docs/title.gif" width="640" alt="The title screen: Ossa Vane and Brug Tallow face each other at the harbour at sunset">
+</p>
+
+<p align="center">
+  <a href="#play">Play</a> &nbsp;|&nbsp;
+  <a href="#pick-a-side">Fighters</a> &nbsp;|&nbsp;
+  <a href="#under-the-hood">Under the hood</a> &nbsp;|&nbsp;
+  <a href="#change-it">Change it</a>
+</p>
+
+Fight the computer, or another player online. Everything you see and hear is made by code when the page opens. Both
+fighters, both stages and the crowd are 84 KB of JavaScript. The synthesizer, the music and every punch are another 24
+KB. The animation above is only a recording of it, and takes up more than 30 times the space of the art.
+
+## Pick a side
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="web/docs/ossa.gif" alt="Ossa Vane knocks out Brug Tallow at the harbour"></td>
+    <td width="50%" align="center"><img src="web/docs/brug.gif" alt="Brug Tallow, almost out of health, knocks out Ossa Vane in the workshop"></td>
+  </tr>
+  <tr>
+    <th align="center">Ossa Vane</th>
+    <th align="center">Brug Tallow</th>
+  </tr>
+  <tr>
+    <td valign="top">A tide surveyor who fights with a folding sounding pole. Quick, with the longest reach in the game, and able to follow a light punch with either heavy attack. The price is a light frame: 950 health.</td>
+    <td valign="top">Makes candles, and has the wax-hardened forearms to prove it. Slow, with 1100 health and the hardest punch and throw in the game. Block the heavy punch standing and the light kick crouching, if you can tell which is coming.</td>
+  </tr>
+</table>
+
+A block doesn't stop a throw, but pressing throw the moment you are grabbed does. And don't rely on mashing: from NORMAL
+up the computer notices, and on MASTER it waits for you and hits first.
 
 ## Play
 
@@ -11,11 +46,13 @@ another player online. There is no engine underneath, and the game loads no imag
 2. [Download the game](https://github.com/aryanap07/Street-Champion/archive/refs/heads/main.zip) and unzip it.
 3. In the `web` folder, open `play.cmd` (Windows) or `play.command` (Mac), or run `node play.mjs` on any system.
 
-PRACTICE is against the computer, at four levels. VERSUS is against another player; open the page in two windows to
-try both sides yourself. The game server isn't code-signed, so your system may block it. PRACTICE works without it.
+PRACTICE is against the computer, at four levels. VERSUS is against another player; open the page in two windows to try
+both sides yourself. The game server isn't code-signed, so your system may block it. PRACTICE works without it.
+
+<div align="center">
 
 |                    | Keyboard A | Keyboard B | Gamepad      |
-| ------------------ | ---------- | ---------- | ------------ |
+| ------------------ | :--------: | :--------: | :----------: |
 | Move               | W A S D    | arrows     | stick or pad |
 | Light, heavy punch | U, I       | A, S       | X, Y         |
 | Light, heavy kick  | J, K       | Z, X       | A, B         |
@@ -24,34 +61,26 @@ try both sides yourself. The game server isn't code-signed, so your system may b
 
 Esc pauses, F is full screen, M is mute. Keys can be changed under OPTIONS.
 
-## The fighters
-
-<img src="web/docs/versus.jpg" width="600" alt="Ossa Vane and Brug Tallow on the versus screen">
-
-**Ossa Vane** is a tide surveyor who fights with a folding sounding pole. Quick, with the longest reach in the game,
-and able to follow a light punch with either heavy attack. The price is a light frame: 950 health.
-
-**Brug Tallow** makes candles and has the wax-hardened forearms to prove it. Slow, with 1100 health and the hardest
-punch and throw in the game. The heavy punch must be blocked standing and the light kick crouching, so up close you
-have to guess.
-
-A block doesn't stop a throw, but pressing throw the moment you are grabbed does. And don't rely on mashing: from
-NORMAL up the computer notices, and on MASTER it waits for you and hits first.
+</div>
 
 ## Under the hood
 
-The fighters, stages and lettering are painted when the page opens, at 384x224 with 15 colors to a palette. A small FM
-synthesizer plays the music and every punch. See [`art/`](web/js/art), [`synth.js`](web/js/synth.js) and
-[`crt.js`](web/js/crt.js), which does the picture tube.
-
 The rules of the fight are a [Go package](internal/sim) with no floats, clocks or randomness from outside. The server
-runs them 60 times a second; the browser runs the same code as WebAssembly. Your moves show immediately and are
-corrected if the server disagrees, and the two compare checksums to be sure they are watching the same fight. See
-[`room.go`](internal/room/room.go) and [`session.js`](web/js/session.js).
+runs them 60 times a second; the browser runs the same code as WebAssembly. Your moves show immediately and are corrected
+if the server disagrees, and the two compare checksums to be sure they are watching the same fight.
 
 To see what the rules see, pause a PRACTICE match and turn on SHOW BOXES. Blue can be hit, red hits.
 
-<img src="web/docs/boxes.jpg" width="600" alt="Ossa's pole hitting Brug, with the hit and hurt boxes drawn over the fighters">
+<p align="center">
+  <img src="web/docs/boxes.gif" width="560" alt="A fight with the hit and hurt boxes drawn over the fighters, ending in a knockout">
+</p>
+
+Good places to start reading:
+
+- [`web/js/art`](web/js/art) draws the fighters, stages and crowd, and [`crt.js`](web/js/crt.js) the picture tube around them
+- [`synth.js`](web/js/synth.js) is the sound chip and [`music.js`](web/js/music.js) the score
+- [`bot.js`](web/js/bot.js) is the computer player
+- [`session.js`](web/js/session.js) and [`room.go`](internal/room/room.go) are the two ends of an online match
 
 ## Change it
 
