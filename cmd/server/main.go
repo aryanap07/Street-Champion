@@ -72,6 +72,8 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger, ready func(ga
 	mux := http.NewServeMux()
 	mux.Handle("GET /ws", game)
 	mux.HandleFunc("GET /healthz", healthz)
+	// The game page, from /web in the image. "GET /ws" is more specific, so it still wins.
+	mux.Handle("GET /", http.FileServer(http.Dir("/web")))
 	public := newHTTPServer(mux, log)
 	if cfg.TLSCert != "" {
 		cert, err := tls.LoadX509KeyPair(cfg.TLSCert, cfg.TLSKey)
