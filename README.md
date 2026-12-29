@@ -109,6 +109,10 @@ Serve the `web` folder over HTTPS and pass `/ws` on the same address to the serv
 as `10.0.0.5/32`, or all players count as one visitor and only ten can connect. Always publish the page and the server
 from the same build. The other settings are in [`config.go`](internal/config/config.go).
 
+## Author
+
+Aryan Patel. The tech stack, game design and physics are my ideas, I used AI to build the game.
+
 ## License
 
 [MIT](LICENSE). The Go runtime and the websocket library have [their own licenses](web/LICENSES.txt).
