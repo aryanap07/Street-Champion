@@ -1,5 +1,5 @@
 // Package proto defines the wire protocol: a JSON handshake followed by versioned,
-// fixed-layout, little-endian binary messages. PROPOSAL.md section 3 has the tables.
+// fixed-layout, little-endian binary messages.
 package proto
 
 import (

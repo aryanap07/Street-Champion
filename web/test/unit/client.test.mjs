@@ -98,7 +98,9 @@ test('nothing is loaded from elsewhere', () => {
     const known = url.startsWith('http://www.w3.org/2000/svg') || url.startsWith('wss://play.example.com') || (f === 'js/main.js' && url.startsWith('ws://${location.hostname}')) || (f === 'wasm_exec.js') || f === 'serve.mjs';
     assert.ok(known, `${f}: ${url}`);
   }
-  assert.ok(!readdirSync(WEB, { recursive: true }).map(String).some((f) => !/^(\.build|test)/.test(f) && /\.(png|jpe?g|gif|webp|mp3|ogg|wav|ttf|woff2?)$/.test(f)));
+  // docs/ holds the pictures of the README; the game must not use them.
+  for (const f of served) assert.ok(!/\bdocs\//.test(readFileSync(WEB + f, 'utf8')), `${f} uses docs/`);
+  assert.ok(!readdirSync(WEB, { recursive: true }).map(String).some((f) => !/^(\.build|test|docs)\b/.test(f) && /\.(png|jpe?g|gif|webp|mp3|ogg|wav|ttf|woff2?)$/.test(f)));
 });
 
 test('the token is neither logged nor shown', () => {

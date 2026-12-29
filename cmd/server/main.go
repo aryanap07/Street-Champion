@@ -1,5 +1,5 @@
 // Command server runs the Street Champion game server. Configuration comes from the environment;
-// see README.md.
+// see internal/config.
 package main
 
 import (

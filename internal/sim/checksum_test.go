@@ -7,7 +7,7 @@ import (
 )
 
 // If this fails, State changed. Update AppendState, DecodeState, EncodedSize and these two
-// numbers, bump the protocol version, and regenerate the golden files with a DECISIONS entry.
+// numbers, bump the protocol version, and regenerate the golden files.
 const (
 	wantStateSize = 96
 	wantFields    = 8 + 2*17

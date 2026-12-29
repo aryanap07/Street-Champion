@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Config is the validated configuration. README.md documents the variables.
+// Config is the validated configuration. Load reads each field from a DUEL_ variable.
 type Config struct {
 	Production     bool
 	Addr           string

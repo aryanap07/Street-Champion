@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Single-machine load test: server and load generator on separate CPU sets.
 # Usage: scripts/loadtest.sh [rooms] [seconds] [server CPUs] [generator CPUs]
-# For the two-machine gate, see "Load test" in README.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rooms=${1:-100} seconds=${2:-60} server_cpus=${3:-0,1} client_cpus=${4:-2,3}
