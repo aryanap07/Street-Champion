@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "id": "tess_volt",
+  "name": "Tess Volt",
+  "blurb": "Keeps the old lighthouse alone, all night. Slides in under anything.",
+  "health": 920,
+  "walk_forward": 740,
+  "walk_back": 560,
+  "jump_velocity": 2400,
+  "jump_drift": 980,
+  "gravity": 126,
+  "push_half_width": 14,
+  "push_height": 57,
+  "stand_hurt": [[-14, 0, 28, 86]],
+  "crouch_hurt": [[-16, 0, 32, 57]],
+  "air_hurt": [[-14, 8, 28, 76]],
+  "down_hurt": [[-32, 0, 64, 18]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 4,
+      "active": 3,
+      "recovery": 9,
+      "damage": 44,
+      "damage_spread": 0,
+      "hitstun": 14,
+      "blockstun": 10,
+      "knockback_hit": 600,
+      "knockback_block": 1100,
+      "cancel": {
+        "from": 4,
+        "to": 10,
+        "on": "contact",
+        "into": ["light_kick", "heavy_kick"]
+      },
+      "frames": [
+        {"from": 0, "to": 3, "hurt": [[-14, 0, 28, 86]]},
+        {"from": 4, "to": 6, "hurt": [[-14, 0, 28, 86], [14, 58, 24, 12]], "hit": [[13, 58, 36, 12]]},
+        {"from": 7, "to": 15, "hurt": [[-14, 0, 28, 86]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 9,
+      "active": 4,
+      "recovery": 18,
+      "damage": 114,
+      "damage_spread": 0,
+      "hitstun": 22,
+      "blockstun": 15,
+      "knockback_hit": 1550,
+      "knockback_block": 1700,
+      "frames": [
+        {"from": 0, "to": 8, "hurt": [[-14, 0, 28, 86]]},
+        {"from": 9, "to": 12, "hurt": [[-14, 0, 28, 86], [14, 48, 34, 16]], "hit": [[13, 48, 48, 17]]},
+        {"from": 13, "to": 30, "hurt": [[-14, 0, 28, 86]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 7,
+      "active": 4,
+      "recovery": 15,
+      "damage": 52,
+      "damage_spread": 0,
+      "hitstun": 18,
+      "blockstun": 12,
+      "knockback_hit": 1000,
+      "knockback_block": 1150,
+      "frames": [
+        {"from": 0, "to": 6, "hurt": [[-14, 0, 28, 86]]},
+        {"from": 7, "to": 10, "hurt": [[-14, 0, 28, 86], [14, 0, 40, 16]], "hit": [[13, 0, 52, 16]]},
+        {"from": 11, "to": 25, "hurt": [[-14, 0, 28, 86]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 11,
+      "active": 5,
+      "recovery": 20,
+      "damage": 128,
+      "damage_spread": 0,
+      "hitstun": 24,
+      "blockstun": 17,
+      "knockback_hit": 1800,
+      "knockback_block": 1900,
+      "frames": [
+        {"from": 0, "to": 10, "hurt": [[-14, 0, 28, 86]]},
+        {"from": 11, "to": 15, "hurt": [[-14, 0, 28, 86], [14, 40, 32, 20]], "hit": [[13, 40, 47, 24]]},
+        {"from": 16, "to": 35, "hurt": [[-14, 0, 28, 86]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 2,
+      "recovery": 22,
+      "damage": 118,
+      "damage_spread": 0,
+      "hitstun": 40,
+      "blockstun": 0,
+      "knockback_hit": 1600,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-14, 0, 28, 86]]},
+        {"from": 3, "to": 4, "hurt": [[-14, 0, 28, 86]], "hit": [[10, 20, 26, 40]]},
+        {"from": 5, "to": 26, "hurt": [[-14, 0, 28, 86]]}
+      ]
+    }
+  ]
+}

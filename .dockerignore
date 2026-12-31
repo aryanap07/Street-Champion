@@ -1,5 +1,13 @@
 .git
+.github
 bin
+scripts
+web/.build
+web/bin
+web/docs
+web/test
 certs
 *.pprof
 *.md
+.env
+compose.yaml

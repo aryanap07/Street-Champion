@@ -30,6 +30,8 @@ for (const seed of [1, 2, 3]) test(`random play, seed ${seed}`, { timeout: 12000
       if (!calm && r(6) === 0) { const code = codes[r(codes.length)]; window.dispatchEvent(new KeyboardEvent('keydown', { code })); if (r(3)) window.dispatchEvent(new KeyboardEvent('keyup', { code })); }
       if (!calm && r(20) === 0) for (const c of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code: c }));
       if (!calm && r(12) === 0) pad.buttons[r(17)].pressed = r(2) === 0; else if (calm) for (const b of pad.buttons) b.pressed = false;
+      if (!calm && r(25) === 0) g.tap(r(384), r(224));
+      if (!calm && r(40) === 0) { input.use('touch'); input.touch(new Set(['left', 'right', 'up', 'down', 'lp', 'hk', 'throw', 'block'].filter(() => r(4) === 0))); } else if (calm) input.touch(new Set());
       if (r(5000) === 0) window.dispatchEvent(new Event('blur'));
       input.pollPads([pad]);
       g.session?.pump(now);
@@ -44,8 +46,8 @@ for (const seed of [1, 2, 3]) test(`random play, seed ${seed}`, { timeout: 12000
   t.diagnostic(JSON.stringify(seen));
   assert.deepEqual(errors, []);
   assert.equal(seen.bad, 0, 'colours outside the palette');
-  for (const n of ['Title', 'Menu', 'Select', 'Versus', 'Fight', 'Options', 'HowTo', 'Message', 'Queue']) assert.ok(seen.visits[n], `never saw ${n}`);
+  for (const n of ['Title', 'Menu', 'Friend', 'CodeEntry', 'NameEntry', 'Select', 'Profile', 'Versus', 'Fight', 'Options', 'HowTo', 'Message', 'Queue']) assert.ok(seen.visits[n], `never saw ${n}`);
   // Scenery may cross the edge; on screens without any, only text could.
-  const scenic = ['Title', 'Menu', 'Options', 'Fight', 'Demo'];
+  const scenic = ['Title', 'Letter', 'Menu', 'Select', 'Profile', 'Friend', 'Options', 'Fight', 'Warmup', 'Demo'];
   assert.deepEqual(Object.keys(seen.off).filter((n) => !scenic.includes(n)), [], 'text off the screen');
 });

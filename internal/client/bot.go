@@ -14,7 +14,8 @@ func NewBot(seed string) func(s *sim.State, slot int, frame uint32) sim.Input {
 	_, _ = h.Write([]byte(seed))
 	base := h.Sum64()
 	return func(s *sim.State, slot int, frame uint32) sim.Input {
-		me, other := &s.P[slot], &s.P[1-slot]
+		me := &s.P[slot]
+		other := nearest(s, slot)
 		// One decision per 12 frames; the move is released halfway so it can be pressed again.
 		v := mix(base + uint64(frame/12))
 		toward, away := sim.BtnRight, sim.BtnLeft
@@ -44,6 +45,19 @@ func NewBot(seed string) func(s *sim.State, slot int, frame uint32) sim.Input {
 		}
 		return in
 	}
+}
+
+// nearest is the closest rival who is not knocked out.
+func nearest(s *sim.State, slot int) *sim.Player {
+	best := &s.P[(slot+1)%int(s.N)]
+	for d := 2; d < int(s.N); d++ {
+		o := &s.P[(slot+d)%int(s.N)]
+		far := func(p *sim.Player) int32 { return max(p.X-s.P[slot].X, s.P[slot].X-p.X) }
+		if o.Health > 0 && (best.Health <= 0 || far(o) < far(best)) {
+			best = o
+		}
+	}
+	return best
 }
 
 func mix(z uint64) uint64 {

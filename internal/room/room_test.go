@@ -113,7 +113,7 @@ func play(t *testing.T, mod func(*Config), body func(*testing.T, *fixture)) {
 		}
 		f := &fixture{m: new(metrics.Metrics), log: new(bytes.Buffer)}
 		f.p = [2]*fakeClient{{t: t}, {t: t}}
-		r, err := New([8]byte{1}, 7, [2]Player{{"alice", 0, f.p[0]}, {"bob", 1, f.p[1]}}, cfg,
+		r, err := New([8]byte{1}, 7, []Player{{"alice", 0, f.p[0], "ANA"}, {"bob", 1, f.p[1], ""}}, cfg,
 			slog.New(slog.NewTextHandler(f.log, nil)), f.m)
 		if err != nil {
 			t.Fatal(err)
@@ -140,7 +140,7 @@ func (f *fixture) ticks(n int) {
 }
 
 // feed keeps both players' inputs flowing for n ticks.
-func (f *fixture) feed(n int, in [2]sim.Input) {
+func (f *fixture) feed(n int, in [sim.MaxPlayers]sim.Input) {
 	for range n {
 		for slot := range 2 {
 			f.PostInput(slot, f.p[slot], f.Current()+3, in[slot])
@@ -152,10 +152,13 @@ func (f *fixture) feed(n int, in [2]sim.Input) {
 func TestStartMessages(t *testing.T) {
 	play(t, nil, func(t *testing.T, f *fixture) {
 		for slot, c := range f.p {
-			if len(c.all()) != 2 || c.all()[0].Type != proto.TypeMatchStart || c.all()[1].Type != proto.TypeFullState {
+			if len(c.all()) != 3 || c.all()[0].Type != proto.TypeNames || c.all()[1].Type != proto.TypeMatchStart || c.all()[2].Type != proto.TypeFullState {
 				t.Fatalf("player %d got %+v", slot, c.all())
 			}
-			if ms := c.all()[0].MatchStart; int(ms.Slot) != slot || ms.Seed != 7 || ms.InputDelay != 3 || ms.Resumed || ms.TickNanos != uint32(time.Second/60) {
+			if n := c.all()[0].Names; !slices.Equal(n, []string{"ANA", ""}) {
+				t.Errorf("names %q", n)
+			}
+			if ms := c.all()[1].MatchStart; int(ms.Slot) != slot || ms.Seed != 7 || ms.InputDelay != 3 || ms.Resumed || ms.TickNanos != uint32(time.Second/60) {
 				t.Errorf("match start %+v", ms)
 			}
 		}
@@ -299,7 +302,7 @@ func TestEchoReproducesEveryChecksum(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.ticks(1000) // long enough for a forfeit and the next round
-		s, err := sim.NewMatch(7, [2]uint8{0, 1})
+		s, err := sim.NewMatch(7, []uint8{0, 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,7 +325,7 @@ func TestEchoReproducesEveryChecksum(t *testing.T) {
 
 func TestSnapshotHistory(t *testing.T) {
 	play(t, nil, func(t *testing.T, f *fixture) {
-		f.feed(30, [2]sim.Input{{Buttons: 1}, {Buttons: 2}})
+		f.feed(30, [sim.MaxPlayers]sim.Input{{Buttons: 1}, {Buttons: 2}})
 		snaps := f.p[0].snapshots()
 		for i, s := range snaps {
 			if int(s.Count) != min(i+1, proto.History) {
@@ -350,7 +353,7 @@ func TestChecksumReportsAndDesync(t *testing.T) {
 		f.PostReport(0, f.p[0], 170, sums(170, 30))
 		f.PostReport(0, f.p[0], 180, sums(180, 20)) // overlap must not count twice
 		f.ticks(1)
-		if s := f.Stats(); s.Verified != [2]uint64{30, 0} || s.Desyncs != 0 {
+		if s := f.Stats(); s.Verified != [sim.MaxPlayers]uint64{30, 0} || s.Desyncs != 0 {
 			t.Fatalf("after good reports: %+v", s)
 		}
 		f.PostReport(0, f.p[0], 0, []uint64{1, 2, 3}) // older than 120 frames: unknowable
@@ -440,8 +443,8 @@ func TestReconnectInTime(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.ticks(120)
-		if len(c.all()) < 3 || !c.all()[0].MatchStart.Resumed || c.all()[0].MatchStart.Frame != 640 || c.all()[1].Reason != proto.FullAttach {
-			t.Fatalf("reattached client got %+v", c.all()[:2])
+		if len(c.all()) < 4 || !c.all()[1].MatchStart.Resumed || c.all()[1].MatchStart.Frame != 640 || c.all()[2].Reason != proto.FullAttach {
+			t.Fatalf("reattached client got %+v", c.all()[:3])
 		}
 		if f.m.Forfeits.Load() != 0 {
 			t.Error("forfeit despite returning in time")
@@ -479,7 +482,7 @@ func TestAbsenceForfeitsRoundByRound(t *testing.T) {
 		if f.m.Forfeits.Load() != 0 {
 			t.Fatal("forfeit before 10 s")
 		}
-		f.ticks(2)
+		f.ticks(3)
 		if f.m.Forfeits.Load() != 1 {
 			t.Fatal("no forfeit after 10 s")
 		}
@@ -497,6 +500,141 @@ func TestAbsenceForfeitsRoundByRound(t *testing.T) {
 		if last.Type != proto.TypeMatchEnd || last.Result != sim.ResultP2 || last.Reason != proto.EndFinished {
 			t.Fatalf("last message %+v", last)
 		}
+	})
+}
+
+// Nobody has to wait for a player who has quit, and a room that all have quit is free at once.
+func TestQuittingEndsTheMatch(t *testing.T) {
+	play(t, nil, func(t *testing.T, f *fixture) {
+		f.ticks(100)
+		_ = f.Quit(t.Context(), 0, f.p[1]) // somebody else's connection
+		f.ticks(2)
+		if f.m.Forfeits.Load() != 0 {
+			t.Fatal("a stale goodbye counted")
+		}
+		_ = f.Quit(t.Context(), 0, f.p[0])
+		f.ticks(2)
+		if f.m.Forfeits.Load() != 1 {
+			t.Fatalf("%d forfeits", f.m.Forfeits.Load())
+		}
+		f.ticks(2*120 + 5) // the ends of two rounds
+		last := f.p[1].all()[len(f.p[1].all())-1]
+		if f.p[1].count(proto.TypeMatchEnd) != 1 || !f.Over() || last.Type != proto.TypeSnapshot && last.Result != sim.ResultP2 {
+			t.Fatalf("the match goes on: frame %d, %+v", f.Current(), last)
+		}
+		_ = f.Quit(t.Context(), 1, f.p[1])
+		time.Sleep(time.Second)
+		select {
+		case <-f.Done():
+		default:
+			t.Error("the empty room is still there")
+		}
+	})
+}
+
+func TestQuitterMayThinkAgain(t *testing.T) {
+	play(t, nil, func(t *testing.T, f *fixture) {
+		f.ticks(100)
+		_ = f.Quit(t.Context(), 0, f.p[0])
+		f.ticks(10)
+		c := &fakeClient{t: t}
+		_ = f.Attach(t.Context(), 0, c)
+		f.ticks(600) // well into round two
+		if f.m.Forfeits.Load() != 1 || f.Over() {
+			t.Errorf("%d forfeits, over: %t", f.m.Forfeits.Load(), f.Over())
+		}
+	})
+}
+
+// A player who sends as much as the connection lets through must not push out a rival's inputs.
+func TestFloodDoesNotDropTheRival(t *testing.T) {
+	play(t, nil, func(t *testing.T, f *fixture) {
+		f.ticks(100)
+		for range 60 {
+			for range 120 {
+				f.PostReport(0, f.p[0], f.Current(), make([]uint64, proto.MaxReport))
+			}
+			if !f.PostInput(1, f.p[1], f.Current()+3, sim.Input{}) {
+				t.Fatal("the rival's input was dropped")
+			}
+			f.ticks(1)
+		}
+		if n := f.Stats().Predicted[1]; n > 105 {
+			t.Errorf("%d inputs missing", n)
+		}
+	})
+}
+
+// In a brawl the others play on: whoever is gone is out after 10 s, and at once in later rounds, and
+// is back in the fight with the round after returning.
+func TestAbsenceInABrawl(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := make([]*fakeClient, 4)
+		players := make([]Player, 4)
+		for i := range c {
+			c[i] = &fakeClient{t: t}
+			players[i] = Player{string(rune('a' + i)), uint8(i % 2), c[i], ""}
+		}
+		m := new(metrics.Metrics)
+		r, err := New([8]byte{1}, 7, players, DefaultConfig(), slog.New(slog.NewTextHandler(io.Discard, nil)), m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		go r.Run(ctx)
+		here := []*fakeClient{c[0], nil, nil, c[3]}
+		wait := func(frames int) {
+			for range frames {
+				for slot, p := range here {
+					if p != nil {
+						r.PostInput(slot, p, r.Current()+3, sim.Input{})
+					}
+				}
+				time.Sleep(r.cfg.TickInterval)
+				synctest.Wait()
+			}
+		}
+		time.Sleep(r.cfg.TickInterval / 2)
+		wait(100)
+		_ = r.Detach(t.Context(), 1, c[1])
+		_ = r.Detach(t.Context(), 2, c[2])
+		wait(599)
+		if m.Forfeits.Load() != 0 {
+			t.Error("out before 10 s")
+		}
+		wait(3)
+		if m.Forfeits.Load() != 2 || r.state.Phase != sim.PhaseFight || r.state.P[1].Health != 0 || r.state.P[3].Health == 0 {
+			t.Errorf("%d forfeits, phase %d", m.Forfeits.Load(), r.state.Phase)
+		}
+		wait(6200 - int(r.Current())) // time is up at 5460, and round 2 begins at 5580
+		if r.state.Round != 2 || m.Forfeits.Load() != 4 {
+			t.Errorf("round %d, %d forfeits", r.state.Round, m.Forfeits.Load())
+		}
+		back := &fakeClient{t: t}
+		_ = r.Attach(t.Context(), 1, back)
+		here[1] = back
+		wait(1)
+		left := 0
+		for _, msg := range back.all() {
+			if msg.Type == proto.TypeNotice && msg.Code == uint16(proto.NoticePeerLeft) {
+				left++
+				if msg.Slot != 2 {
+					t.Errorf("player %d is said to be away", msg.Slot)
+				}
+			}
+		}
+		if left != 1 || len(back.all()[0].Names) != 4 || back.all()[1].MatchStart.Players != 4 || back.all()[2].State.N != 4 {
+			t.Errorf("%d notices, first messages %+v", left, back.all()[:3])
+		}
+		wait(5700)
+		if r.state.Round != 3 || r.state.P[1].Health == 0 || r.state.P[2].Health != 0 {
+			t.Errorf("round %d: %+v", r.state.Round, r.state.P)
+		}
+		if n := c[0].count(proto.TypeNotice); n != 3 {
+			t.Errorf("%d notices for a bystander, want 3", n)
+		}
+		cancel()
+		<-r.Done()
 	})
 }
 
@@ -530,7 +668,7 @@ func TestRoomLifetime(t *testing.T) {
 	t.Run("finished", func(t *testing.T) {
 		play(t, nil, func(t *testing.T, f *fixture) {
 			// Neutral inputs: every round times out as a draw, until the last allowed one.
-			f.feed(int(gamedata.Data.Rules.MaxRounds)*(60+3600+120), [2]sim.Input{})
+			f.feed(int(gamedata.Data.Rules.MaxRounds)*(60+3600+120), [sim.MaxPlayers]sim.Input{})
 			if n := f.p[0].count(proto.TypeMatchEnd); n != 1 {
 				t.Fatalf("%d match ends at frame %d", n, f.Current())
 			}
@@ -612,7 +750,7 @@ func (*nullClient) Close(CloseReason)      {}
 
 func benchRoom(tb testing.TB) (*Room, func()) {
 	c := [2]*nullClient{{}, {}}
-	r, err := New([8]byte{}, 1, [2]Player{{"a", 0, c[0]}, {"b", 1, c[1]}}, DefaultConfig(), slog.New(slog.NewTextHandler(io.Discard, nil)), new(metrics.Metrics))
+	r, err := New([8]byte{}, 1, []Player{{"a", 0, c[0], ""}, {"b", 1, c[1], ""}}, DefaultConfig(), slog.New(slog.NewTextHandler(io.Discard, nil)), new(metrics.Metrics))
 	if err != nil {
 		tb.Fatal(err)
 	}

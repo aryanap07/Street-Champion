@@ -13,14 +13,16 @@ export class LocalMatch {
     this.result = null;
     this.paused = false;
     this.peerLeftAt = null;
+    this.away = [];
     this.last = null;
     this.debt = 0;
     this.confirmed = sim.view(SLOT.LOCAL);
   }
   tick() {
     if (this.confirmed.phase === PHASE.MATCH_END) return;
-    const [a, b] = this.players.map((p, i) => p(this.confirmed, i));
-    this.sim.step(SLOT.LOCAL, SLOT.LOCAL, { b0: a.buttons, m0: a.move, b1: b.buttons, m1: b.move, forfeit: 0 });
+    const e = { forfeit: 0 };
+    this.players.forEach((p, i) => { const { buttons, move } = p(this.confirmed, i); e[`b${i}`] = buttons; e[`m${i}`] = move; });
+    this.sim.step(SLOT.LOCAL, SLOT.LOCAL, e);
     this.confirmed = this.sim.view(SLOT.LOCAL);
     if (this.confirmed.phase === PHASE.MATCH_END) {
       this.status = 'over';

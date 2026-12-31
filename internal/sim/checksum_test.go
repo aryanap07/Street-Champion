@@ -7,10 +7,10 @@ import (
 )
 
 // If this fails, State changed. Update AppendState, DecodeState, EncodedSize and these two
-// numbers, bump the protocol version, and regenerate the golden files.
+// numbers, and, if a duel is encoded differently, bump the protocol version and regenerate the golden files.
 const (
-	wantStateSize = 96
-	wantFields    = 8 + 2*17
+	wantStateSize = 184
+	wantFields    = 8 + 1 + MaxPlayers*(17+3)
 )
 
 func TestStateSizeGuard(t *testing.T) {
@@ -39,7 +39,7 @@ func leaves(t *testing.T, path string, v reflect.Value, f func(string, reflect.V
 }
 
 func TestChecksumCoversEveryField(t *testing.T) {
-	base, err := NewMatch(42, [2]uint8{0, 1})
+	base, err := NewMatch(42, []uint8{0, 1, 1, 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +49,9 @@ func TestChecksumCoversEveryField(t *testing.T) {
 	s := base
 	leaves(t, "State", reflect.ValueOf(&s).Elem(), func(path string, v reflect.Value) {
 		n++
+		if path == "State.N" {
+			return // it shows in the length
+		}
 		// Flip the lowest and the highest bit in turn, so truncation is caught too.
 		for _, bit := range []int{0, v.Type().Bits() - 1} {
 			old := reflect.ValueOf(v.Interface())
@@ -74,10 +77,10 @@ func TestChecksumCoversEveryField(t *testing.T) {
 }
 
 func TestChecksumIsFNV1aOfCanonicalEncoding(t *testing.T) {
-	s, _ := NewMatch(0x0102030405060708, [2]uint8{0, 1})
+	s, _ := NewMatch(0x0102030405060708, []uint8{0, 1})
 	enc := AppendState(nil, &s)
-	if len(enc) != EncodedSize {
-		t.Fatalf("encoded %d bytes, want %d", len(enc), EncodedSize)
+	if len(enc) != EncodedSize(2) {
+		t.Fatalf("encoded %d bytes, want %d", len(enc), EncodedSize(2))
 	}
 	if enc[0] != 8 || enc[7] != 1 {
 		t.Errorf("RNG is not little-endian: % x", enc[:8])
@@ -93,31 +96,39 @@ func TestChecksumIsFNV1aOfCanonicalEncoding(t *testing.T) {
 }
 
 func TestStateRoundTrip(t *testing.T) {
-	s, _ := NewMatch(9, [2]uint8{1, 0})
-	var in FrameInputs
-	seed := uint64(3)
-	for range 5000 {
-		in, seed = randomInputs(seed, in)
-		s = Step(s, in)
-		got, err := DecodeState(AppendState(nil, &s))
-		if err != nil || got != s {
-			t.Fatalf("round trip: %v\n%+v\n%+v", err, got, s)
+	for n := 2; n <= MaxPlayers; n++ {
+		s, _ := NewMatch(9, []uint8{1, 0, 1, 0}[:n])
+		var in FrameInputs
+		seed := uint64(3)
+		for range 5000 {
+			in, seed = brawlInputs(seed, in)
+			s = Step(s, in)
+			b := AppendState(nil, &s)
+			got, err := DecodeState(b)
+			if err != nil || got != s || len(b) != EncodedSize(n) {
+				t.Fatalf("round trip of %d players: %v\n%+v\n%+v", n, err, got, s)
+			}
 		}
 	}
 }
 
 func FuzzDecodeState(f *testing.F) {
-	s, _ := NewMatch(9, [2]uint8{1, 0})
+	s, _ := NewMatch(9, []uint8{1, 0})
 	f.Add(AppendState(nil, &s))
 	s.Phase, s.P[0].Action, s.P[0].Move = PhaseFight, ActMove, 2
 	f.Add(AppendState(nil, &s))
+	for n := 3; n <= MaxPlayers; n++ {
+		s, _ := NewMatch(9, []uint8{1, 0, 0, 1}[:n])
+		s.Phase = PhaseFight
+		f.Add(AppendState(nil, &s))
+	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		s, err := DecodeState(b)
 		if err != nil {
 			return
 		}
 		for i := range 64 { // whatever decodes must also simulate without panicking
-			s = Step(s, FrameInputs{P: [2]Input{{Buttons: uint8(i), Move: uint8(i % 7)}, {Move: uint8(i % 5)}}})
+			s = Step(s, FrameInputs{P: [MaxPlayers]Input{{Buttons: uint8(i), Move: uint8(i % 7)}, {Move: uint8(i % 5)}}})
 		}
 	})
 }

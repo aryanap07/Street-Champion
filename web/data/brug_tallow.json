@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "brug_tallow",
-  "name": "Brug Tallow",
-  "blurb": "Candle-maker with wax-hardened forearms. Slow, sturdy, dangerous up close.",
+  "name": "Magnus Hale",
+  "blurb": "Forged the gates of the Midnight House. Iron fists: slow, sturdy, dangerous up close.",
   "health": 1100,
   "walk_forward": 520,
   "walk_back": 430,

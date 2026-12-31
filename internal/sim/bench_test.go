@@ -34,7 +34,12 @@ func BenchmarkStep(b *testing.B) {
 }
 
 func TestStepDoesNotAllocate(t *testing.T) {
-	s := fight(t, ossa, brug, 40)
+	for _, s := range []State{fight(t, ossa, brug, 40), melee(t, ossa, brug, ossa, brug)} {
+		stepDoesNotAllocate(t, s)
+	}
+}
+
+func stepDoesNotAllocate(t *testing.T, s State) {
 	in := both(Input{BtnRight, hp}, Input{BtnLeft, lk})
 	if n := testing.AllocsPerRun(1000, func() {
 		s = Step(s, in)

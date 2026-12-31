@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "id": "noor_vesper",
+  "name": "Noor Vesper",
+  "blurb": "Owns the Midnight House. Lets you come closer, and closer, and then no further.",
+  "health": 930,
+  "walk_forward": 620,
+  "walk_back": 560,
+  "jump_velocity": 2300,
+  "jump_drift": 860,
+  "gravity": 120,
+  "push_half_width": 15,
+  "push_height": 57,
+  "stand_hurt": [[-15, 0, 30, 90]],
+  "crouch_hurt": [[-17, 0, 34, 58]],
+  "air_hurt": [[-15, 8, 30, 80]],
+  "down_hurt": [[-32, 0, 64, 18]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 5,
+      "active": 3,
+      "recovery": 9,
+      "damage": 48,
+      "damage_spread": 0,
+      "hitstun": 14,
+      "blockstun": 10,
+      "knockback_hit": 700,
+      "knockback_block": 1100,
+      "cancel": {
+        "from": 5,
+        "to": 11,
+        "on": "contact",
+        "into": ["heavy_punch"]
+      },
+      "frames": [
+        {"from": 0, "to": 4, "hurt": [[-15, 0, 30, 90]]},
+        {"from": 5, "to": 7, "hurt": [[-15, 0, 30, 90], [15, 62, 29, 12]], "hit": [[14, 62, 43, 12]]},
+        {"from": 8, "to": 16, "hurt": [[-15, 0, 30, 90]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 10,
+      "active": 4,
+      "recovery": 19,
+      "damage": 124,
+      "damage_spread": 0,
+      "hitstun": 23,
+      "blockstun": 15,
+      "knockback_hit": 1700,
+      "knockback_block": 1700,
+      "frames": [
+        {"from": 0, "to": 9, "hurt": [[-15, 0, 30, 90]]},
+        {"from": 10, "to": 13, "hurt": [[-15, 0, 30, 90], [15, 56, 34, 16]], "hit": [[14, 56, 49, 18]]},
+        {"from": 14, "to": 32, "hurt": [[-15, 0, 30, 90]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 6,
+      "active": 3,
+      "recovery": 12,
+      "damage": 50,
+      "damage_spread": 0,
+      "hitstun": 16,
+      "blockstun": 11,
+      "knockback_hit": 600,
+      "knockback_block": 1100,
+      "cancel": {
+        "from": 6,
+        "to": 12,
+        "on": "hit",
+        "into": ["heavy_kick"]
+      },
+      "frames": [
+        {"from": 0, "to": 5, "hurt": [[-15, 0, 30, 90]]},
+        {"from": 6, "to": 8, "hurt": [[-15, 0, 30, 90], [15, 0, 34, 16]], "hit": [[14, 0, 46, 14]]},
+        {"from": 9, "to": 20, "hurt": [[-15, 0, 30, 90]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 12,
+      "active": 5,
+      "recovery": 21,
+      "damage": 136,
+      "damage_spread": 0,
+      "hitstun": 25,
+      "blockstun": 17,
+      "knockback_hit": 1850,
+      "knockback_block": 1900,
+      "frames": [
+        {"from": 0, "to": 11, "hurt": [[-15, 0, 30, 90]]},
+        {"from": 12, "to": 16, "hurt": [[-15, 0, 30, 90], [15, 46, 32, 24]], "hit": [[14, 46, 48, 36]]},
+        {"from": 17, "to": 37, "hurt": [[-15, 0, 30, 90]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 2,
+      "recovery": 22,
+      "damage": 130,
+      "damage_spread": 0,
+      "hitstun": 40,
+      "blockstun": 0,
+      "knockback_hit": 1800,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-15, 0, 30, 90]]},
+        {"from": 3, "to": 4, "hurt": [[-15, 0, 30, 90]], "hit": [[10, 20, 26, 40]]},
+        {"from": 5, "to": 26, "hurt": [[-15, 0, 30, 90]]}
+      ]
+    }
+  ]
+}

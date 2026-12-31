@@ -172,7 +172,7 @@ func lossy(b []byte) bool {
 		return true
 	}
 	switch b[1] {
-	case proto.TypeMatchStart, proto.TypeMatchEnd, proto.TypeError, proto.TypeNotice:
+	case proto.TypeMatchStart, proto.TypeMatchEnd, proto.TypeError, proto.TypeNotice, proto.TypeLobby:
 		return false
 	case proto.TypeFullState:
 		return b[2] == proto.FullPeriodic
@@ -188,7 +188,12 @@ func (p *pipe) send(ctx context.Context, b []byte) {
 		p.stats.Dropped.Add(1)
 		return
 	}
-	if hold {
+	switch {
+	case len(b) > 1 && b[1] == proto.TypeLobby: // the last one counts, so they stay in order
+		if at.Before(p.last) {
+			at = p.last
+		}
+	case hold:
 		at = at.Add(reorderHold)
 	}
 	if at.Before(p.last) {

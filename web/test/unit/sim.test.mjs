@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { ROSTER } from '../../js/sim.js';
 import { fixture, newSim, script, ROOT, WEB } from '../helpers.mjs';
 
 const sim = await newSim();
@@ -13,7 +14,7 @@ for (const t of fixture('sim.json')) {
     let digest = 0xcbf29ce484222325n;
     const sums = [];
     for (let f = 0; f < t.frames; f++) {
-      const e = script(f, t.salt);
+      const e = script(f, t.salt, t.chars.length);
       e.forfeit = t.forfeits[f] ?? 0;
       sim.step(2, 2, e);
       const sum = sim.checksum(2);
@@ -33,10 +34,10 @@ test('states survive a round trip and bad ones are refused', () => {
   raw[44] = 9; // unknown character
   assert.ok(!sim.load(3, raw));
   assert.equal(sim.checksum(3), sum, 'a refused state changes nothing');
-  assert.ok(!sim.create(2, 1n, [0, 2]));
+  assert.ok(!sim.create(2, 1n, [0, ROSTER.length]));
 });
 test('the shipped data files are the server\'s', () => {
-  const names = ['rules', 'ossa_vane', 'brug_tallow'];
+  const names = ['rules', ...ROSTER];
   const fnv = (b) => b.reduce((h, c) => ((h ^ BigInt(c)) * 0x100000001b3n) & M64, 0xcbf29ce484222325n);
   const files = names.map((n) => readFileSync(`${WEB}data/${n}.json`));
   names.forEach((n, i) => assert.ok(files[i].equals(readFileSync(`${ROOT}internal/gamedata/data/${n}.json`)), n));

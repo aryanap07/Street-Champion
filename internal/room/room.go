@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,7 +26,7 @@ const (
 	checksumRing  = 120 // checksums kept for comparison with client reports
 	fullEvery     = 120 // interval between full states
 	inputRing     = 16  // must exceed MaxInputDelay + extraWindow
-	inboxSize     = 128
+	inboxSize     = 512 // a burst from every player at once, as after a network stall
 	MaxInputDelay = 10
 )
 
@@ -70,20 +72,21 @@ func DefaultConfig() Config {
 	}
 }
 
-// Player describes one side of a new room.
+// Player describes one seat of a new room.
 type Player struct {
 	ID     string
 	Char   uint8
 	Client Client
+	Name   string // shown to all players; may be empty
 }
 
 // Stats are cumulative counts for one room, for tests and diagnostics.
 type Stats struct {
-	Frames    uint64    // simulated
-	Desyncs   uint64    // mismatching reports
-	Verified  [2]uint64 // frames whose reported checksum matched, per player
-	Predicted [2]uint64 // frames without an input, per player
-	Skipped   uint64    // ticks that never ran
+	Frames    uint64                 // simulated
+	Desyncs   uint64                 // mismatching reports
+	Verified  [sim.MaxPlayers]uint64 // frames whose reported checksum matched, per player
+	Predicted [sim.MaxPlayers]uint64 // frames without an input, per player
+	Skipped   uint64                 // ticks that never ran
 }
 
 type eventKind uint8
@@ -93,6 +96,7 @@ const (
 	evReport
 	evAttach
 	evDetach
+	evQuit
 )
 
 type event struct {
@@ -102,8 +106,12 @@ type event struct {
 	input sim.Input
 	frame uint32
 	from  Client
-	sums  [proto.MaxReport]uint64
+	sums  *checksums // evReport only; goes back to the pool
 }
+
+type checksums [proto.MaxReport]uint64
+
+var checksumPool = sync.Pool{New: func() any { return new(checksums) }}
 
 type queuedInput struct {
 	frame uint32
@@ -113,7 +121,9 @@ type queuedInput struct {
 
 type seat struct {
 	id       string
+	name     string
 	client   Client // nil while disconnected
+	quit     bool   // left for good, so nobody has to wait
 	inputs   [inputRing]queuedInput
 	last     sim.Input
 	missing  int       // consecutive frames without an input
@@ -136,11 +146,12 @@ type Room struct {
 	inbox   chan event
 	done    chan struct{}
 	current atomic.Uint32 // copy of state.Frame for other goroutines
+	over    atomic.Bool   // the match has ended; the room may linger
 
 	// Owned by the Run goroutine.
 	state      sim.State
 	seed       uint64
-	seats      [2]seat
+	seats      []seat
 	snap       proto.Snapshot
 	sums       [checksumRing]uint64
 	lastSum    uint64
@@ -157,16 +168,20 @@ type Room struct {
 
 	stats struct {
 		frames, desyncs, skipped atomic.Uint64
-		verified, predicted      [2]atomic.Uint64
+		verified, predicted      [sim.MaxPlayers]atomic.Uint64
 	}
 }
 
 // New prepares a room. Nothing happens until Run.
-func New(id [8]byte, seed uint64, players [2]Player, cfg Config, log *slog.Logger, m *metrics.Metrics) (*Room, error) {
+func New(id [8]byte, seed uint64, players []Player, cfg Config, log *slog.Logger, m *metrics.Metrics) (*Room, error) {
 	if cfg.InputDelay < 0 || cfg.InputDelay > MaxInputDelay || cfg.TickInterval <= 0 {
 		return nil, errors.New("room: invalid config")
 	}
-	state, err := sim.NewMatch(seed, [2]uint8{players[0].Char, players[1].Char})
+	chars := make([]uint8, len(players))
+	for i, p := range players {
+		chars[i] = p.Char
+	}
+	state, err := sim.NewMatch(seed, chars)
 	if err != nil {
 		return nil, err
 	}
@@ -176,9 +191,11 @@ func New(id [8]byte, seed uint64, players [2]Player, cfg Config, log *slog.Logge
 		log:   log.With("room_id", name),
 		inbox: make(chan event, inboxSize),
 		done:  make(chan struct{}),
+		seats: make([]seat, len(players)),
 	}
+	r.snap.Players = uint8(len(players))
 	for i := range players {
-		r.seats[i].id, r.seats[i].client = players[i].ID, players[i].Client
+		r.seats[i].id, r.seats[i].name, r.seats[i].client = players[i].ID, players[i].Name, players[i].Client
 	}
 	return r, nil
 }
@@ -189,13 +206,16 @@ func (r *Room) ID() string { return r.id }
 // Current returns the next frame the room will simulate.
 func (r *Room) Current() uint32 { return r.current.Load() }
 
+// Over reports whether the match has ended.
+func (r *Room) Over() bool { return r.over.Load() }
+
 // Done is closed when the room is gone.
 func (r *Room) Done() <-chan struct{} { return r.done }
 
 // Stats returns the counts so far. It is safe to call from any goroutine.
 func (r *Room) Stats() Stats {
 	s := Stats{Frames: r.stats.frames.Load(), Desyncs: r.stats.desyncs.Load(), Skipped: r.stats.skipped.Load()}
-	for i := range 2 {
+	for i := range s.Verified {
 		s.Verified[i], s.Predicted[i] = r.stats.verified[i].Load(), r.stats.predicted[i].Load()
 	}
 	return s
@@ -208,9 +228,13 @@ func (r *Room) PostInput(slot int, from Client, frame uint32, in sim.Input) bool
 
 // PostReport hands checksums of consecutive frames to the room, without blocking.
 func (r *Room) PostReport(slot int, from Client, first uint32, sums []uint64) bool {
-	ev := event{kind: evReport, slot: uint8(slot), from: from, frame: first}
+	ev := event{kind: evReport, slot: uint8(slot), from: from, frame: first, sums: checksumPool.Get().(*checksums)}
 	ev.count = uint8(copy(ev.sums[:], sums))
-	return r.tryPost(ev)
+	if !r.tryPost(ev) {
+		checksumPool.Put(ev.sums)
+		return false
+	}
+	return true
 }
 
 func (r *Room) tryPost(ev event) bool {
@@ -230,9 +254,14 @@ func (r *Room) Attach(ctx context.Context, slot int, c Client) error {
 	return r.post(ctx, event{kind: evAttach, slot: uint8(slot), from: c})
 }
 
-// Detach tells the room that a connection is gone.
+// Detach tells the room that a connection is gone. Its player may come back.
 func (r *Room) Detach(ctx context.Context, slot int, c Client) error {
 	return r.post(ctx, event{kind: evDetach, slot: uint8(slot), from: c})
+}
+
+// Quit tells the room that a player has left on purpose, which costs them the match without a wait.
+func (r *Room) Quit(ctx context.Context, slot int, c Client) error {
+	return r.post(ctx, event{kind: evQuit, slot: uint8(slot), from: c})
 }
 
 func (r *Room) post(ctx context.Context, ev event) error {
@@ -266,23 +295,28 @@ func (r *Room) Run(ctx context.Context) {
 	r.start()
 	ticker := time.NewTicker(r.cfg.TickInterval)
 	defer ticker.Stop()
+	// While the match runs, each tick empties the inbox. Being woken by every message as well would
+	// change nothing, as inputs count from the next tick on, and cost more than the tick itself.
+	var inbox <-chan event
 	for {
 		select {
 		case <-ctx.Done():
 			r.finish(proto.EndShutdown)
 			r.closeAll(CloseShutdown)
 			return
-		case ev := <-r.inbox:
+		case ev := <-inbox:
 			r.handle(&ev)
 		case fired := <-ticker.C:
 			if r.finished {
 				r.broadcastSnapshot()
 			} else if r.tick(fired); r.finished {
 				ticker.Reset(250 * time.Millisecond) // only housekeeping from now on
+				inbox = r.inbox
 			}
 			if r.expired(time.Now()) {
 				if !r.finished { // both players left for good before a result
 					r.finished = true
+					r.over.Store(true)
 					r.metrics.ActiveRooms.Add(-1)
 					r.log.Info("match abandoned", "frame", r.state.Frame)
 				}
@@ -302,6 +336,7 @@ func (r *Room) abort() {
 	}()
 	if !r.finished {
 		r.finished = true
+		r.over.Store(true)
 		r.metrics.ActiveRooms.Add(-1)
 	}
 	r.closeAll(CloseInternal)
@@ -310,7 +345,11 @@ func (r *Room) abort() {
 func (r *Room) start() {
 	r.started = time.Now()
 	r.overrunLog = r.started.Add(-9 * time.Second) // the first summary may come early
-	r.log.Info("match started", "p1", r.seats[0].id, "p2", r.seats[1].id)
+	ids := make([]string, len(r.seats))
+	for slot := range r.seats {
+		ids[slot] = r.seats[slot].id
+	}
+	r.log.Info("match started", "players", ids)
 	for slot := range r.seats {
 		if r.seats[slot].client != nil {
 			r.sendMatchStart(slot, false)
@@ -346,8 +385,9 @@ func (r *Room) tick(fired time.Time) {
 	r.sums[frame%checksumRing] = sum
 	r.current.Store(r.state.Frame)
 	r.stats.frames.Add(1)
-	if r.state.Round != round {
-		// Absent players get a new grace period with each round.
+	if r.state.Round != round && len(r.seats) == 2 {
+		// Absent players get a new grace period with each round. Not in a brawl: there the others
+		// play on, and need not wait again for someone who may be gone for good.
 		for slot := range r.seats {
 			r.seats[slot].absent = now
 		}
@@ -429,7 +469,7 @@ func (r *Room) forfeits(now time.Time) (mask uint8) {
 	}
 	for slot := range r.seats {
 		s := &r.seats[slot]
-		if s.client != nil || s.forfeit == r.state.Round || now.Sub(s.absent) < r.cfg.ReconnectGrace {
+		if s.client != nil || s.forfeit == r.state.Round || !s.quit && now.Sub(s.absent) < r.cfg.ReconnectGrace {
 			continue
 		}
 		s.forfeit = r.state.Round
@@ -440,7 +480,7 @@ func (r *Room) forfeits(now time.Time) (mask uint8) {
 	return mask
 }
 
-func (r *Room) checkPrediction(source [2]uint8) {
+func (r *Room) checkPrediction(source [sim.MaxPlayers]uint8) {
 	for slot := range r.seats {
 		s := &r.seats[slot]
 		if s.client == nil {
@@ -475,6 +515,11 @@ func (r *Room) handle(ev *event) {
 		if s.client == ev.from {
 			r.vacate(int(ev.slot))
 		}
+	case evQuit:
+		if s.client == ev.from {
+			s.quit = true
+			r.vacate(int(ev.slot))
+		}
 	case evInput:
 		if s.client == ev.from && !r.finished {
 			r.queueInput(s, ev.frame, ev.input)
@@ -483,6 +528,7 @@ func (r *Room) handle(ev *event) {
 		if s.client == ev.from {
 			r.compare(int(ev.slot), ev)
 		}
+		checksumPool.Put(ev.sums)
 	}
 }
 
@@ -547,7 +593,7 @@ func (r *Room) attach(slot int, c Client) {
 	if s.client != nil && s.client != c {
 		s.client.Close(CloseReplaced)
 	}
-	s.client = c
+	s.client, s.quit = c, false
 	s.window = predictionWindow{}
 	r.emptySince = time.Time{}
 	r.log.Info("player attached", "player_id", s.id, "frame", r.state.Frame)
@@ -559,6 +605,13 @@ func (r *Room) attach(slot int, c Client) {
 		return
 	}
 	r.notify(proto.NoticePeerReturned, slot)
+	if len(r.seats) > 2 {
+		for o := range r.seats { // the newcomer has missed who is away
+			if r.seats[o].client == nil {
+				r.send(slot, notice(proto.NoticePeerLeft, o))
+			}
+		}
+	}
 }
 
 // vacate marks a slot as disconnected and starts its grace period.
@@ -568,11 +621,15 @@ func (r *Room) vacate(slot int) {
 	now := time.Now()
 	s.absent = now
 	r.log.Info("player left", "player_id", s.id, "frame", r.state.Frame)
-	if r.seats[1-slot].client == nil {
-		r.emptySince = now
-	} else if !r.finished {
-		r.notify(proto.NoticePeerLeft, slot)
+	for o := range r.seats {
+		if r.seats[o].client != nil {
+			if !r.finished {
+				r.notify(proto.NoticePeerLeft, slot)
+			}
+			return
+		}
 	}
+	r.emptySince = now
 }
 
 func (r *Room) finish(reason uint8) {
@@ -580,6 +637,7 @@ func (r *Room) finish(reason uint8) {
 		return
 	}
 	r.finished, r.finishedAt, r.endReason = true, time.Now(), reason
+	r.over.Store(true)
 	r.metrics.ActiveRooms.Add(-1)
 	r.log.Info("match ended", "reason", endName(reason), "result", r.state.MatchResult, "frame", r.state.Frame,
 		"duration", r.finishedAt.Sub(r.started).Round(time.Millisecond))
@@ -595,12 +653,16 @@ func endName(reason uint8) string {
 	return "finished"
 }
 
-// expired releases the players of a finished match and reports whether the room can go.
+// expired releases the players of a finished match and reports whether the room can go: at once if
+// everybody has left on purpose, so that it makes room for the next match.
 func (r *Room) expired(now time.Time) bool {
 	if r.finished && now.Sub(r.finishedAt) >= r.cfg.FinishedLinger {
 		r.closeAll(CloseMatchOver)
 	}
-	return !r.emptySince.IsZero() && now.Sub(r.emptySince) >= r.cfg.EmptyTTL
+	if r.emptySince.IsZero() {
+		return false
+	}
+	return now.Sub(r.emptySince) >= r.cfg.EmptyTTL || !slices.ContainsFunc(r.seats, func(s seat) bool { return !s.quit })
 }
 
 func (r *Room) closeAll(reason CloseReason) {
@@ -613,9 +675,17 @@ func (r *Room) closeAll(reason CloseReason) {
 }
 
 func (r *Room) sendMatchStart(slot int, resumed bool) {
+	given := make([]string, len(r.seats))
+	var chars [sim.MaxPlayers]uint8
+	for i := range r.seats {
+		given[i], chars[i] = r.seats[i].name, r.state.P[i].Char
+	}
+	names := proto.GetBuf()
+	names.B = proto.AppendNames(names.B, given)
+	r.send(slot, names)
 	buf := proto.GetBuf()
 	buf.B = proto.AppendMatchStart(buf.B, &proto.MatchStart{
-		Resumed: resumed, Slot: uint8(slot), Chars: [2]uint8{r.state.P[0].Char, r.state.P[1].Char},
+		Resumed: resumed, Slot: uint8(slot), Chars: chars, Players: uint8(len(r.seats)),
 		Seed: r.seed, Frame: r.state.Frame, TickNanos: uint32(r.cfg.TickInterval),
 		InputDelay: uint8(r.cfg.InputDelay), RoomID: r.rawID,
 	})
@@ -629,10 +699,19 @@ func (r *Room) sendFullState(slot int, reason uint8) {
 	r.send(slot, buf)
 }
 
-func (r *Room) notify(code uint8, about int) {
+func notice(code uint8, about int) *proto.Buf {
 	buf := proto.GetBuf()
 	buf.B = proto.AppendNotice(buf.B, code, uint8(about))
-	r.send(1-about, buf)
+	return buf
+}
+
+// notify tells everybody else what happened to a player.
+func (r *Room) notify(code uint8, about int) {
+	for slot := range r.seats {
+		if slot != about {
+			r.send(slot, notice(code, about))
+		}
+	}
 }
 
 // send passes the caller's reference to one player, if connected.

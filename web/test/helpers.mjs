@@ -1,5 +1,5 @@
 // Shared by the tests. Node only; nothing here is served to players.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -25,12 +25,12 @@ export function mix(z) {
 }
 
 // script is random() of cmd/webtools.
-export function script(frame, salt) {
+export function script(frame, salt, players = 2) {
   const out = [];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < players; i++) {
     const v = mix((BigInt(Math.floor(frame / 7)) * 4n + BigInt(i) + (BigInt(salt) << 32n)) & M64);
     out.push({
-      buttons: v % 4n < 2n ? (i ? 1 : 2) : Number((v >> 8n) & 31n),
+      buttons: v % 4n < 2n ? (i % 2 ? 1 : 2) : Number((v >> 8n) & 31n),
       move: frame % 7 < 4 ? Number((v >> 16n) % 6n) : 0,
     });
   }
@@ -42,7 +42,9 @@ export function script(frame, salt) {
       out[1] = { buttons: 1, move };
     }
   }
-  return { b0: out[0].buttons, m0: out[0].move, b1: out[1].buttons, m1: out[1].move, forfeit: 0 };
+  const e = { forfeit: 0 };
+  out.forEach((o, i) => { e[`b${i}`] = o.buttons; e[`m${i}`] = o.move; });
+  return e;
 }
 
 export async function freePort() {
@@ -51,8 +53,10 @@ export async function freePort() {
 
 // startServer runs the real, unmodified server binary (built by web/build.sh).
 export async function startServer(env = {}) {
+  const program = process.env.SC_SERVER ?? `${WEB}.build/server`;
+  if (!existsSync(program)) { console.error('there is no server to test yet: run web/build.sh first'); process.exit(1); }
   const port = await freePort(), admin = await freePort();
-  const child = spawn(process.env.SC_SERVER ?? `${WEB}.build/server`, [], {
+  const child = spawn(program, [], {
     env: { ...process.env, DUEL_ADDR: `127.0.0.1:${port}`, DUEL_ADMIN_ADDR: `127.0.0.1:${admin}`, DUEL_ALLOW_NO_ORIGIN: 'true', ...env },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -78,10 +82,12 @@ export async function startProxy(target, { delay = 0, jitter = 0 } = {}) {
   const pairs = new Set();
   const pipe = (from, to) => {
     let free = 0;
+    const line = []; // TCP keeps the order, which timers alone do not: each sends the oldest piece
     from.on('data', (b) => {
-      const at = Math.max(free, Date.now() + delay + Math.random() * jitter); // TCP keeps the order
+      const at = Math.max(free, Date.now() + delay + Math.random() * jitter);
       free = at;
-      setTimeout(() => { if (!to.destroyed) to.write(b); }, at - Date.now());
+      line.push(b);
+      setTimeout(() => { const next = line.shift(); if (!to.destroyed) to.write(next); }, at - Date.now());
     });
     from.on('close', () => to.destroy());
     from.on('error', () => to.destroy());

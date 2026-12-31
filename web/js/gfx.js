@@ -15,6 +15,7 @@ export class Video {
     this.whiten = 0;     // 0 .. 16 white
     this.dim = 0;        // 0 .. 16 darkens the scenery only: the crowd's banks and the stage's
     this.ox = 0; this.oy = 0;                    // screen shake, applied by the output stage
+    this.down = 0;       // everything is drawn this much lower, while the camera looks up
     this.clip = [0, 0, W, H];
   }
   // setBank loads up to 16 '#rrggbb' or packed colours. Entry 0 of a sprite bank is transparent.
@@ -26,20 +27,20 @@ export class Video {
   clear(c) { this.px.fill(c); }
   rect(x, y, w, h, c) {
     const [cx0, cy0, cx1, cy1] = this.clip;
-    x |= 0; y |= 0;
+    x |= 0; y = (y | 0) + this.down;
     const x0 = Math.max(cx0, x), x1 = Math.min(cx1, x + w), y1 = Math.min(cy1, y + h);
     if (x0 >= x1) return;
     for (let j = Math.max(cy0, y); j < y1; j++) this.px.fill(c, j * W + x0, j * W + x1);
   }
   plot(x, y, c) {
     const [cx0, cy0, cx1, cy1] = this.clip;
-    x |= 0; y |= 0;
+    x |= 0; y = (y | 0) + this.down;
     if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) this.px[y * W + x] = c;
   }
   // mesh draws every other pixel, the usual stand-in for transparency.
   mesh(x, y, w, h, c) {
     const [cx0, cy0, cx1, cy1] = this.clip;
-    x |= 0; y |= 0;
+    x |= 0; y = (y | 0) + this.down;
     for (let j = Math.max(cy0, y); j < Math.min(cy1, y + h); j++) {
       for (let i = Math.max(cx0, x); i < Math.min(cx1, x + w); i++) if ((i + j) & 1) this.px[j * W + i] = c;
     }
@@ -48,7 +49,7 @@ export class Video {
   // solid paints every opaque pixel in one colour (shadows and hit flashes).
   sprite(img, x, y, bank, { flip = false, solid = -1, mesh = false } = {}) {
     const [cx0, cy0, cx1, cy1] = this.clip, { w, h, px } = img;
-    const left = (x | 0) + (flip ? -(w - 1 - img.ox) : -img.ox), top = (y | 0) - img.oy;
+    const left = (x | 0) + (flip ? -(w - 1 - img.ox) : -img.ox), top = (y | 0) + this.down - img.oy;
     const y0 = Math.max(cy0, top), y1 = Math.min(cy1, top + h), x0 = Math.max(cx0, left), x1 = Math.min(cx1, left + w);
     const base = bank * 16;
     for (let j = y0; j < y1; j++) {
@@ -64,7 +65,7 @@ export class Video {
   layer(img, scroll, y, wrap = false) {
     const { w, h, px } = img, sx = Math.round(scroll);
     for (let j = 0; j < h; j++) {
-      const t = y + j;
+      const t = y + j + this.down;
       if (t < 0 || t >= H) continue;
       for (let i = 0; i < W; i++) {
         let u = i + sx;

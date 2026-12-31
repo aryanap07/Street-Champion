@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "id": "adrian_frost",
+  "name": "Adrian Frost",
+  "blurb": "Detective on the night shift. An empty holster, quick hands and quicker feet.",
+  "health": 960,
+  "walk_forward": 780,
+  "walk_back": 600,
+  "jump_velocity": 2350,
+  "jump_drift": 960,
+  "gravity": 122,
+  "push_half_width": 15,
+  "push_height": 57,
+  "stand_hurt": [[-15, 0, 30, 88]],
+  "crouch_hurt": [[-17, 0, 34, 58]],
+  "air_hurt": [[-15, 8, 30, 78]],
+  "down_hurt": [[-32, 0, 64, 18]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 4,
+      "active": 3,
+      "recovery": 8,
+      "damage": 42,
+      "damage_spread": 0,
+      "hitstun": 13,
+      "blockstun": 10,
+      "knockback_hit": 500,
+      "knockback_block": 1050,
+      "cancel": {
+        "from": 4,
+        "to": 10,
+        "on": "contact",
+        "into": ["light_kick", "heavy_punch"]
+      },
+      "frames": [
+        {"from": 0, "to": 3, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 4, "to": 6, "hurt": [[-15, 0, 30, 88], [15, 60, 24, 12]], "hit": [[14, 60, 36, 12]]},
+        {"from": 7, "to": 14, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 8,
+      "active": 4,
+      "recovery": 18,
+      "damage": 106,
+      "damage_spread": 0,
+      "hitstun": 22,
+      "blockstun": 15,
+      "knockback_hit": 1500,
+      "knockback_block": 1700,
+      "frames": [
+        {"from": 0, "to": 7, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 8, "to": 11, "hurt": [[-15, 0, 30, 88], [15, 50, 32, 16]], "hit": [[14, 50, 45, 17]]},
+        {"from": 12, "to": 29, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 5,
+      "active": 3,
+      "recovery": 10,
+      "damage": 48,
+      "damage_spread": 0,
+      "hitstun": 15,
+      "blockstun": 11,
+      "knockback_hit": 450,
+      "knockback_block": 1050,
+      "cancel": {
+        "from": 5,
+        "to": 11,
+        "on": "hit",
+        "into": ["heavy_punch"]
+      },
+      "frames": [
+        {"from": 0, "to": 4, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 5, "to": 7, "hurt": [[-15, 0, 30, 88], [15, 0, 28, 14]], "hit": [[14, 0, 42, 14]]},
+        {"from": 8, "to": 17, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 12,
+      "active": 5,
+      "recovery": 20,
+      "damage": 130,
+      "damage_spread": 0,
+      "hitstun": 24,
+      "blockstun": 17,
+      "knockback_hit": 1800,
+      "knockback_block": 1900,
+      "frames": [
+        {"from": 0, "to": 11, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 12, "to": 16, "hurt": [[-15, 0, 30, 88], [15, 40, 32, 22]], "hit": [[14, 40, 46, 26]]},
+        {"from": 17, "to": 36, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 2,
+      "recovery": 22,
+      "damage": 120,
+      "damage_spread": 0,
+      "hitstun": 40,
+      "blockstun": 0,
+      "knockback_hit": 1600,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 3, "to": 4, "hurt": [[-15, 0, 30, 88]], "hit": [[10, 20, 26, 40]]},
+        {"from": 5, "to": 26, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    }
+  ]
+}

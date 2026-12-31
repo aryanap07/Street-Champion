@@ -2,17 +2,81 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; connect-src 'self' ws: wss:; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Street Champion</title>
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
+<!-- Every file at once, instead of one after the other as they ask for each other. A test keeps the list complete. -->
+<link rel="modulepreload" href="js/gfx.js">
+<link rel="modulepreload" href="js/crt.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/synth.js">
+<link rel="modulepreload" href="js/music.js">
+<link rel="modulepreload" href="js/input.js">
+<link rel="modulepreload" href="js/sim.js">
+<link rel="modulepreload" href="js/proto.js">
+<link rel="modulepreload" href="js/touch.js">
+<link rel="modulepreload" href="js/font.js">
+<link rel="modulepreload" href="js/session.js">
+<link rel="modulepreload" href="js/clock.js">
+<link rel="modulepreload" href="js/anim.js">
+<link rel="modulepreload" href="js/art/vera.js">
+<link rel="modulepreload" href="js/art/rig.js">
+<link rel="modulepreload" href="js/art/body.js">
+<link rel="modulepreload" href="js/art/poses.js">
+<link rel="modulepreload" href="js/art/magnus.js">
+<link rel="modulepreload" href="js/art/adrian.js">
+<link rel="modulepreload" href="js/art/lola.js">
+<link rel="modulepreload" href="js/art/lucien.js">
+<link rel="modulepreload" href="js/art/tess.js">
+<link rel="modulepreload" href="js/art/eden.js">
+<link rel="modulepreload" href="js/art/noor.js">
+<link rel="modulepreload" href="js/art/portraits.js">
+<link rel="modulepreload" href="js/art/heads.js">
+<link rel="modulepreload" href="js/art/bust.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/screens.js">
+<link rel="modulepreload" href="js/art/stages.js">
+<link rel="modulepreload" href="js/art/harbour.js">
+<link rel="modulepreload" href="js/art/paint.js">
+<link rel="modulepreload" href="js/art/crowd.js">
+<link rel="modulepreload" href="js/art/light.js">
+<link rel="modulepreload" href="js/art/scene.js">
+<link rel="modulepreload" href="js/art/foundry.js">
+<link rel="modulepreload" href="js/art/records.js">
+<link rel="modulepreload" href="js/art/theatre.js">
+<link rel="modulepreload" href="js/art/ward.js">
+<link rel="modulepreload" href="js/art/lantern.js">
+<link rel="modulepreload" href="js/art/midnight.js">
+<link rel="modulepreload" href="js/art/platform.js">
+<link rel="modulepreload" href="js/art/hours.js">
+<link rel="modulepreload" href="js/loose.js">
+<link rel="modulepreload" href="js/coach.js">
+<link rel="modulepreload" href="js/fight.js">
+<link rel="modulepreload" href="js/fx.js">
+<link rel="modulepreload" href="js/local.js">
+<link rel="modulepreload" href="js/bot.js">
+<link rel="modulepreload" href="js/profiles.js">
+<link rel="modulepreload" href="config.js">
+<link rel="preload" as="fetch" crossorigin href="sim.wasm">
+<link rel="preload" as="fetch" crossorigin href="data/rules.json">
+<link rel="preload" as="fetch" crossorigin href="data/ossa_vane.json">
+<link rel="preload" as="fetch" crossorigin href="data/brug_tallow.json">
+<link rel="preload" as="fetch" crossorigin href="data/adrian_frost.json">
+<link rel="preload" as="fetch" crossorigin href="data/lola_sable.json">
+<link rel="preload" as="fetch" crossorigin href="data/lucien_grave.json">
+<link rel="preload" as="fetch" crossorigin href="data/tess_volt.json">
+<link rel="preload" as="fetch" crossorigin href="data/noor_vesper.json">
+<link rel="preload" as="fetch" crossorigin href="data/eden_ash.json">
 <script src="wasm_exec.js"></script>
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<canvas id="screen" width="768" height="576" role="img" aria-label="Street Champion, a one-on-one fighting game played with the keyboard or a gamepad"></canvas>
-<p id="note">Street Champion needs JavaScript.</p>
+<canvas id="screen" width="768" height="576" role="img" aria-label="Street Champion, a one-on-one fighting game played with the keyboard, a gamepad or a touch screen"></canvas>
+<canvas id="pad" hidden aria-hidden="true"></canvas>
+<p id="note">Loading Street Champion ...</p>
+<noscript><p>Street Champion needs JavaScript.</p></noscript>
 </body>
 </html>

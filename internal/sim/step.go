@@ -4,16 +4,15 @@ import "streetchampion/internal/gamedata"
 
 // Step simulates frame s.Frame and returns the state after it.
 //
-// Both fighters are treated alike: each stage reads only what the previous stage left
+// All fighters are treated alike: each stage reads only what the previous stage left
 // behind, so the result does not depend on which player is processed first.
 func Step(s State, in FrameInputs) State {
 	switch s.Phase {
 	case PhaseIntro:
-		for i := range s.P {
+		for i := range s.P[:s.N] {
 			s.P[i].PrevMove = sanitize(in.P[i]).Move
 		}
-		if in.Forfeit&ResultDraw != 0 {
-			endRound(&s, ResultDraw&^in.Forfeit)
+		if forfeit(&s, in.Forfeit) {
 			break
 		}
 		if s.PhaseTimer--; s.PhaseTimer == 0 {
@@ -22,7 +21,7 @@ func Step(s State, in FrameInputs) State {
 	case PhaseFight:
 		stepFight(&s, in)
 	case PhaseRoundEnd:
-		for i := range s.P {
+		for i := range s.P[:s.N] {
 			s.P[i].PrevMove = sanitize(in.P[i]).Move
 		}
 		if s.PhaseTimer--; s.PhaseTimer == 0 {
@@ -45,88 +44,135 @@ func sanitize(in Input) Input {
 	return in
 }
 
-// endRound credits the round to its winner. If the winners mask names both players or, as when
-// both forfeit, neither, the round is a draw, which credits nobody and is played again.
+// forfeit applies the server's ruling and reports whether it ended the round. In a brawl the others
+// fight on while at least two are left.
+func forfeit(s *State, mask uint8) bool {
+	if mask &= standing(s); mask == 0 {
+		return false
+	}
+	left := standing(s) &^ mask
+	if left&(left-1) == 0 {
+		endRound(s, left)
+		return true
+	}
+	for i := range s.P[:s.N] {
+		if mask>>i&1 == 0 {
+			continue
+		}
+		p := &s.P[i]
+		if p.Action == ActThrowHold || p.Action == ActGrabbed {
+			o := &s.P[p.Other]
+			o.Action, o.ActionFrame, o.Move = ActIdle, 0, gamedata.MoveNone
+		}
+		p.Health = 0
+		fall(p)
+	}
+	return false
+}
+
+// fall lays down a fighter who is out of the round.
+func fall(p *Player) {
+	p.Action, p.ActionFrame, p.Stun = ActHitstun, 0, 1
+	p.Move, p.Contact, p.Crouching, p.Hits, p.Safe = gamedata.MoveNone, ContactNone, 0, 0, 0
+	p.VY = gamedata.Data.Rules.AirHitVelocity
+	clearBuffer(p)
+}
+
+// standing is the mask of the players who are not knocked out.
+func standing(s *State) (mask uint8) {
+	for i := range s.P[:s.N] {
+		if !out(&s.P[i]) {
+			mask |= 1 << i
+		}
+	}
+	return mask
+}
+
+// endRound credits the round to its winner. If the winners mask names several players or, as when
+// both forfeit, nobody, the round is a draw, which credits nobody and is played again.
 func endRound(s *State, winners uint8) {
 	if winners == 0 {
-		winners = ResultDraw
+		winners = everyone(s)
 	}
 	s.RoundResult = winners
-	if winners != ResultDraw {
-		s.P[winners>>1].Wins++
+	if winners&(winners-1) == 0 {
+		for i := range s.P[:s.N] {
+			s.P[i].Wins += winners >> i & 1
+		}
 	}
 	s.Phase = PhaseRoundEnd
 	s.PhaseTimer = gamedata.Data.Rules.RoundEndFrames
 }
 
 // matchResult is ResultNone while the match goes on. Drawn rounds could repeat forever, so after
-// the last allowed round the player with more wins takes the match; only then can it be drawn.
+// the last allowed round the player with most wins takes the match; only then can it be drawn.
 func matchResult(s *State) uint8 {
-	r := &gamedata.Data.Rules
-	a, b := s.P[0].Wins, s.P[1].Wins
-	switch {
-	case max(a, b) < r.RoundsToWin && s.Round < r.MaxRounds:
-		return ResultNone
-	case a > b:
-		return ResultP1
-	case b > a:
-		return ResultP2
+	f := format(s)
+	var most, leaders uint8
+	for i := range s.P[:s.N] {
+		switch w := s.P[i].Wins; {
+		case w > most:
+			most, leaders = w, 1<<i
+		case w == most:
+			leaders |= 1 << i
+		}
 	}
-	return ResultDraw
+	if most < f.RoundsToWin && s.Round < f.MaxRounds {
+		return ResultNone
+	}
+	return leaders
 }
 
 func stepFight(s *State, in FrameInputs) {
-	if f := in.Forfeit & ResultDraw; f != 0 {
-		endRound(s, ResultDraw&^f)
+	if forfeit(s, in.Forfeit) {
 		return
 	}
-	var inputs [2]Input
-	for i := range s.P {
+	var inputs [MaxPlayers]Input
+	for i := range s.P[:s.N] {
 		inputs[i] = sanitize(in.P[i])
 		bufferPress(&s.P[i], inputs[i].Move)
 	}
-	turnToFace(s)
-	for i := range s.P {
-		act(&s.P[i], inputs[i])
+	turnToFace(s, &inputs)
+	for i := range s.P[:s.N] {
+		if !out(&s.P[i]) {
+			act(s, &s.P[i], inputs[i])
+		}
 	}
-	for i := range s.P {
-		move(&s.P[i])
+	for i := range s.P[:s.N] {
+		move(s, &s.P[i])
 	}
-	separate(s)
-	resolveThrowHold(s)
+	separateAll(s)
+	resolveThrowHolds(s)
+	before := standing(s)
 	resolveAttacks(s)
 
 	s.RoundTimer--
-	switch ko := knockedOut(s); {
-	case ko != 0:
-		endRound(s, ResultDraw&^ko)
+	switch left := standing(s); {
+	case left == 0:
+		endRound(s, before) // the last ones fell together
+	case left&(left-1) == 0:
+		endRound(s, left)
 	case s.RoundTimer == 0:
-		endRound(s, healthLeader(s))
+		endRound(s, healthLeaders(s))
 	}
 }
 
-func knockedOut(s *State) uint8 {
-	var ko uint8
-	for i := range s.P {
-		if s.P[i].Health <= 0 {
-			ko |= 1 << i
+// healthLeaders compares the shares of health left, a/A and b/B, as a*B and b*A. Points would
+// favour the character that starts with more of them.
+func healthLeaders(s *State) uint8 {
+	best, leaders := 0, uint8(1)
+	for i := 1; i < int(s.N); i++ {
+		p, q := &s.P[i], &s.P[best]
+		a := int64(p.Health) * int64(character(q).Health)
+		b := int64(q.Health) * int64(character(p).Health)
+		switch {
+		case a > b:
+			best, leaders = i, 1<<i
+		case a == b:
+			leaders |= 1 << i
 		}
 	}
-	return ko
-}
-
-// healthLeader compares the shares of health left, a/A and b/B, as a*B and b*A. Points would
-// favour the character that starts with more of them.
-func healthLeader(s *State) uint8 {
-	a := int64(s.P[0].Health) * int64(character(&s.P[1]).Health)
-	b := int64(s.P[1].Health) * int64(character(&s.P[0]).Health)
-	switch {
-	case a > b:
-		return ResultP1
-	case b > a:
-		return ResultP2
-	}
-	return ResultDraw
+	return leaders
 }
 
 // bufferPress records a press, which is a change to a non-zero move ID. Because presses are
@@ -145,22 +191,23 @@ func bufferPress(p *Player, move uint8) {
 
 func clearBuffer(p *Player) { p.BufMove, p.BufTimer = gamedata.MoveNone, 0 }
 
-// resolveThrowHold advances a grab: the victim can tech within the window, else takes it.
-func resolveThrowHold(s *State) {
+// resolveThrowHolds advances each grab: the victim can tech within the window, else takes it.
+func resolveThrowHolds(s *State) {
 	r := &gamedata.Data.Rules
-	for i := range s.P {
-		att, def := &s.P[i], &s.P[1-i]
+	for i := range s.P[:s.N] {
+		att := &s.P[i]
 		if att.Action != ActThrowHold {
 			continue
 		}
+		def := &s.P[heldBy(s, i)]
 		att.ActionFrame++
 		def.ActionFrame++
 		if def.BufMove == gamedata.MoveThrow {
-			throwTech(s)
-			return
+			throwTech(att, def)
+			continue
 		}
 		if att.ActionFrame < r.ThrowTechWindow {
-			return
+			continue
 		}
 		m := currentMove(att)
 		def.Health = max(0, def.Health-m.Damage-spread(m, draw(s)))
@@ -169,24 +216,31 @@ func resolveThrowHold(s *State) {
 		clearBuffer(def)
 		// The next frame is the first recovery frame.
 		att.Action, att.ActionFrame, att.Contact = ActMove, m.Startup+m.Active-1, ContactHit
-		return
 	}
 }
 
-func throwTech(s *State) {
+// heldBy is the player whom player i holds.
+func heldBy(s *State, i int) int {
+	if brawl(s) {
+		return int(s.P[i].Other)
+	}
+	return 1 - i
+}
+
+func throwTech(a, b *Player) {
 	r := &gamedata.Data.Rules
-	for i := range s.P {
-		p := &s.P[i]
+	da, db := awayFrom(a, b), awayFrom(b, a)
+	for _, p := range [2]*Player{a, b} {
 		p.Action, p.ActionFrame, p.Stun = ActThrowTech, 0, r.ThrowTechRecovery
 		p.Move, p.Contact, p.Crouching = gamedata.MoveNone, ContactNone, 0
-		p.VX = r.ThrowTechPushback * awayFrom(s, i)
 		clearBuffer(p)
 	}
+	a.VX, b.VX = r.ThrowTechPushback*da, r.ThrowTechPushback*db
 }
 
-// awayFrom returns the direction that leads player i away from the opponent.
-func awayFrom(s *State, i int) int32 {
-	switch p, o := &s.P[i], &s.P[1-i]; {
+// awayFrom returns the direction that leads p away from o.
+func awayFrom(p, o *Player) int32 {
+	switch {
 	case p.X < o.X:
 		return -1
 	case p.X > o.X:
@@ -206,10 +260,10 @@ func spread(m *gamedata.Move, v uint64) int32 {
 	return int32(v % uint64(m.DamageSpread+1))
 }
 
-func turnToFace(s *State) {
-	for i := range s.P {
-		p, o := &s.P[i], &s.P[1-i]
-		if airborne(p) || p.X == o.X {
+func turnToFace(s *State, inputs *[MaxPlayers]Input) {
+	for i := range s.P[:s.N] {
+		p := &s.P[i]
+		if airborne(p) || out(p) {
 			continue
 		}
 		// Fighters turn only when free to act, which includes the frame control returns.
@@ -218,17 +272,46 @@ func turnToFace(s *State) {
 		if !free {
 			continue
 		}
-		p.Facing = 1
-		if o.X < p.X {
-			p.Facing = -1
+		if brawl(s) {
+			p.Facing = brawlFacing(s, i, inputs[i])
+		} else if o := &s.P[1-i]; p.X != o.X {
+			p.Facing = int8(-awayFrom(p, o))
 		}
 	}
 }
 
+// brawlFacing: with rivals on both sides players choose whom to face, by holding that direction.
+// Otherwise they keep facing the way they do until nobody is left on that side.
+func brawlFacing(s *State, i int, in Input) int8 {
+	p := &s.P[i]
+	if dir := direction(in); dir != 0 {
+		return int8(dir)
+	}
+	behind := false
+	for k := range s.P[:s.N] {
+		switch o := &s.P[k]; {
+		case k == i || out(o) || o.X == p.X:
+		case (o.X > p.X) == (p.Facing > 0):
+			return p.Facing
+		default:
+			behind = true
+		}
+	}
+	if behind {
+		return -p.Facing
+	}
+	return p.Facing
+}
+
+func direction(in Input) int32 {
+	return int32(in.Buttons&BtnRight/BtnRight) - int32(in.Buttons&BtnLeft/BtnLeft)
+}
+
 // act advances the current action and, if the fighter is free, applies the input.
-func act(p *Player, in Input) {
+func act(s *State, p *Player, in Input) {
 	switch p.Action {
 	case ActThrowHold, ActGrabbed:
+		p.Hits = 0
 		return
 	case ActLanding, ActHitstun, ActBlockstun, ActKnockdown, ActThrowTech:
 		if p.Stun > 0 {
@@ -241,6 +324,9 @@ func act(p *Player, in Input) {
 		if p.Stun > 0 || airborne(p) {
 			return
 		}
+		if p.Action == ActKnockdown && brawl(s) {
+			p.Safe = gamedata.Data.Rules.SafeFrames + 1
+		}
 	case ActMove:
 		p.ActionFrame++
 		if canCancel(p) {
@@ -251,7 +337,7 @@ func act(p *Player, in Input) {
 			return
 		}
 	}
-	p.ActionFrame, p.Move, p.Contact, p.Crouching = 0, gamedata.MoveNone, ContactNone, 0
+	p.ActionFrame, p.Move, p.Contact, p.Crouching, p.Hits = 0, gamedata.MoveNone, ContactNone, 0, 0
 
 	if airborne(p) {
 		p.Action = ActAir
@@ -267,7 +353,7 @@ func act(p *Player, in Input) {
 		return
 	}
 	c := character(p)
-	dir := int32(in.Buttons&BtnRight/BtnRight) - int32(in.Buttons&BtnLeft/BtnLeft)
+	dir := direction(in)
 	switch {
 	case in.Buttons&BtnUp != 0:
 		p.Action = ActAir
@@ -311,15 +397,18 @@ func canCancel(p *Player) bool {
 
 func startMove(p *Player) {
 	p.Action, p.Move, p.ActionFrame = ActMove, p.BufMove, 0
-	p.Contact, p.Crouching = ContactNone, 0
+	p.Contact, p.Crouching, p.Safe = ContactNone, 0, 0
 	clearBuffer(p)
 	if !airborne(p) {
 		p.VX = 0
 	}
 }
 
-func move(p *Player) {
+func move(s *State, p *Player) {
 	r := &gamedata.Data.Rules
+	if p.Safe > 0 {
+		p.Safe--
+	}
 	switch {
 	case p.Action == ActThrowHold || p.Action == ActGrabbed:
 		p.VX, p.VY = 0, 0
@@ -336,7 +425,7 @@ func move(p *Player) {
 			p.VX = towardZero(p.VX, r.Friction)
 		}
 	}
-	clampToArena(p)
+	clampToArena(s, p)
 }
 
 func land(p *Player) {
@@ -357,15 +446,57 @@ func towardZero(v, by int32) int32 {
 	return min(0, v+by)
 }
 
-func clampToArena(p *Player) {
-	w := character(p).PushHalfWidth
-	p.X = min(max(p.X, w), gamedata.Data.Rules.ArenaWidth-w)
+func clampToArena(s *State, p *Player) {
+	w, f := character(p).PushHalfWidth, format(s)
+	p.X = min(max(p.X, f.Left+w), f.Right-w)
+}
+
+// separateAll keeps the fighters apart. In a brawl they are taken from left to right, not by
+// player, and twice, because pushing one pair apart can push one of them into a third.
+func separateAll(s *State) {
+	if !brawl(s) {
+		separate(s, &s.P[0], &s.P[1])
+		return
+	}
+	var order [MaxPlayers]uint8
+	n := 0
+	for i := range s.P[:s.N] {
+		if a := s.P[i].Action; out(&s.P[i]) || a == ActThrowHold || a == ActGrabbed {
+			continue
+		}
+		k := n
+		for ; k > 0 && leftOf(&s.P[i], &s.P[order[k-1]]); k-- {
+			order[k] = order[k-1]
+		}
+		order[k] = uint8(i)
+		n++
+	}
+	for range 2 {
+		for i := range n {
+			for k := i + 1; k < n; k++ {
+				separate(s, &s.P[order[i]], &s.P[order[k]])
+			}
+		}
+	}
+}
+
+// leftOf orders fighters by place. Those on the very same spot, as when both landed at a wall, are
+// told apart by anything but their seats.
+func leftOf(p, q *Player) bool {
+	switch {
+	case p.X != q.X:
+		return p.X < q.X
+	case p.Y != q.Y:
+		return p.Y < q.Y
+	case p.VX != q.VX:
+		return p.VX < q.VX
+	}
+	return p.Health < q.Health
 }
 
 // separate pushes overlapping fighters apart equally. If a wall stops one of them, the other
 // takes the rest.
-func separate(s *State) {
-	a, b := &s.P[0], &s.P[1]
+func separate(s *State, a, b *Player) {
 	if a.Action == ActGrabbed || b.Action == ActGrabbed {
 		return
 	}
@@ -383,10 +514,10 @@ func separate(s *State) {
 	}
 	left.X -= (overlap + 1) / 2
 	right.X += (overlap + 1) / 2
-	clampToArena(left)
-	clampToArena(right)
+	clampToArena(s, left)
+	clampToArena(s, right)
 	if rest := ca.PushHalfWidth + cb.PushHalfWidth - (right.X - left.X); rest > 0 {
-		if left.X <= character(left).PushHalfWidth {
+		if left.X <= format(s).Left+character(left).PushHalfWidth {
 			right.X += rest
 		} else {
 			left.X -= rest

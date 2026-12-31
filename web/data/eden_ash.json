@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "id": "eden_ash",
+  "name": "Eden Ash",
+  "blurb": "Rode into town to find her brother. Takes a blow, keeps her feet, and gives it back.",
+  "health": 1020,
+  "walk_forward": 660,
+  "walk_back": 600,
+  "jump_velocity": 2280,
+  "jump_drift": 880,
+  "gravity": 122,
+  "push_half_width": 16,
+  "push_height": 57,
+  "stand_hurt": [[-16, 0, 32, 90]],
+  "crouch_hurt": [[-18, 0, 36, 59]],
+  "air_hurt": [[-16, 8, 32, 80]],
+  "down_hurt": [[-32, 0, 64, 18]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 4,
+      "active": 3,
+      "recovery": 10,
+      "damage": 50,
+      "damage_spread": 0,
+      "hitstun": 15,
+      "blockstun": 10,
+      "knockback_hit": 550,
+      "knockback_block": 1050,
+      "cancel": {
+        "from": 4,
+        "to": 10,
+        "on": "contact",
+        "into": ["heavy_punch", "light_kick"]
+      },
+      "frames": [
+        {"from": 0, "to": 3, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 4, "to": 6, "hurt": [[-16, 0, 32, 90], [16, 60, 22, 12]], "hit": [[15, 60, 35, 12]]},
+        {"from": 7, "to": 16, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 10,
+      "active": 4,
+      "recovery": 20,
+      "damage": 128,
+      "damage_spread": 0,
+      "hitstun": 24,
+      "blockstun": 16,
+      "knockback_hit": 1600,
+      "knockback_block": 1750,
+      "frames": [
+        {"from": 0, "to": 9, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 10, "to": 13, "hurt": [[-16, 0, 32, 90], [16, 46, 32, 16]], "hit": [[15, 46, 45, 18]]},
+        {"from": 14, "to": 33, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 6,
+      "active": 3,
+      "recovery": 12,
+      "damage": 56,
+      "damage_spread": 0,
+      "hitstun": 16,
+      "blockstun": 12,
+      "knockback_hit": 900,
+      "knockback_block": 1050,
+      "frames": [
+        {"from": 0, "to": 5, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 6, "to": 8, "hurt": [[-16, 0, 32, 90], [16, 0, 30, 16]], "hit": [[15, 0, 43, 14]]},
+        {"from": 9, "to": 20, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 11,
+      "active": 5,
+      "recovery": 21,
+      "damage": 134,
+      "damage_spread": 0,
+      "hitstun": 25,
+      "blockstun": 17,
+      "knockback_hit": 1850,
+      "knockback_block": 1900,
+      "frames": [
+        {"from": 0, "to": 10, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 11, "to": 15, "hurt": [[-16, 0, 32, 90], [16, 34, 32, 20]], "hit": [[15, 32, 47, 28]]},
+        {"from": 16, "to": 36, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 3,
+      "recovery": 23,
+      "damage": 138,
+      "damage_spread": 0,
+      "hitstun": 42,
+      "blockstun": 0,
+      "knockback_hit": 1750,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 3, "to": 5, "hurt": [[-16, 0, 32, 90]], "hit": [[12, 20, 27, 42]]},
+        {"from": 6, "to": 28, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    }
+  ]
+}

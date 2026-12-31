@@ -1,4 +1,8 @@
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-body { display: grid; place-items: center; }
-canvas { display: block; image-rendering: pixelated; }
-#note { position: fixed; inset: auto 0 1em; margin: 0; text-align: center; color: #999; font: 14px monospace; }
+/* The page never scrolls, zooms or selects under a thumb. The padding tells touch.js about notches. */
+body { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+canvas { position: fixed; display: block; }
+#screen { image-rendering: pixelated; }
+#pad { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#pad[hidden] { display: none; }
+#note { position: fixed; inset: 45% 0 auto; margin: 0; padding: 0 1em; text-align: center; color: #999; font: 14px monospace; }

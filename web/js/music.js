@@ -47,7 +47,7 @@ export const SONGS = {
       { drums: [['k..k...k..k.....', '....s..s....s...', 'h.hhh.hhh.hhh.hh', '..........w..w..'], ['k..k...k..k..k..', '....s..s....s.ss', 'h.hhh.hhh.hho...']] },
     ],
   },
-  // Survey Quay: a hauling song in Dorian, pushed along by a syncopated bass.
+  // Widow's Quay: a hauling song in Dorian, pushed along by a syncopated bass.
   quay: {
     name: 'quay', bpm: 128,
     chords: 'Dm C G Dm F C G A7 Dm Dm G G Bb C Dm A7',
@@ -68,7 +68,7 @@ export const SONGS = {
       { drums: [crash, beat[1], beat[0], beat[1], beat[0], beat[1], beat[0], fill] },
     ],
   },
-  // Tallow Works: heavy, half-time, with bells over a grinding flat second.
+  // Hale Foundry: heavy, half-time, with bells over a grinding flat second.
   tallow: {
     name: 'tallow', bpm: 108,
     chords: 'Cm Cm Db Cm Ab Fm Db G7 Cm Eb Ab Db Fm Cm Db G7',
@@ -86,6 +86,27 @@ export const SONGS = {
         c5 - - - ab4 - - - f4 - - - ab4 - c5 - | eb5 - - - c5 - - - g4 - - - eb4 - - - |
         f4 - - - ab4 - - - db5 - - - f5 - - - | d5 - - - b4 - - - g4 - - - . . . .` },
       { drums: [half[0], half[1], half[0], halfFill] },
+    ],
+  },
+  // Midnight House, the ward and the last train: a clock that ticks, a music box, and a promise in between.
+  midnight: {
+    name: 'midnight', bpm: 120,
+    chords: 'Bm Bm G F#7 Bm D Em F#7 G A Bm Bm Em G F#7 F#7',
+    tracks: [
+      { patch: 'bass', vol: 1.05, notes: '0 . . 0 . . 12 . 0 . . 0 7 . 10 .' },
+      { patch: 'bell', vol: 0.95, pan: 0.4, notes: 't5 . t4 . t3 . t4 . t2 . t3 . t4 . t3 .' },
+      { patch: 'organ', vol: 0.95, pan: -0.3, notes: 'x - - - - - - - . . x - - - - -' },
+      { patch: 'lead', vol: 1.05, notes: `
+        f#4 - - - - - b4 - - - c#5 - d5 - - - | c#5 - - - b4 - - - f#4 - - - - - . . |
+        g4 - - - - - b4 - - - d5 - e5 - - - | c#5 - - - - - a#4 - - - f#4 - - - . . |
+        b4 - - - - - d5 - - - f#5 - g5 - f#5 - | f#5 - - - d5 - - - a4 - - - d5 - - - |
+        e5 - - - - - g5 - - - f#5 - e5 - - - | f#5 - - - - - e5 - c#5 - - - a#4 - - - |
+        b4 - - d5 - - g5 - - - f#5 - g5 - - - | a5 - - - - - g5 - e5 - - - c#5 - - - |
+        d5 - - f#5 - - b5 - - - a5 - f#5 - - - | b5 - - - a5 - f#5 - d5 - - - b4 - - - |
+        g5 - - - - - f#5 - e5 - - - b4 - - - | d5 - - - b4 - - - g4 - - - b4 - d5 - |
+        c#5 - - - - - - - e5 - - - f#5 - - - | a#5 - - - - - - - f#5 - - - . . . .` },
+      { patch: 'brass', vol: 0.6, pan: 0.2, notes: 't0 - - - - - t1 - t2 - - - - - - -', from: 8, to: 16 },
+      { drums: [['c..k..k...k..k..', '....s.......s...', 'h.hhh.hhh.hhh.hh', 'w...w...w...w...'], ['k..k..k...k..k..', '....s.......s..s', 'h.hhh.hhh.hhh.hh', 'w...w...w...w...'], ['k..k..k...k.k...', '....s.......s...', 'h.hhh.hhh.hhh.o.', 'w...w...w...w...'], ['k..k..k.k...t.uu', '....s.......s...', 'h.hhh.hhh.h.....', 'w...w...w...w...']] },
     ],
   },
   versus: {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // Handshake message types.
@@ -23,6 +24,15 @@ type Hello struct {
 	Character       string `json:"character,omitempty"`
 	Token           string `json:"token,omitempty"`
 	DataHash        string `json:"data_hash,omitempty"` // optional; must match the server's if present
+	// Name is shown to the opponent; it may be empty. Clients that leave it out do not know the
+	// Names message and are not sent one. It is ignored with a Token.
+	Name *string `json:"name,omitempty"`
+	// Room is a code that friends share: only players with the same one meet. Empty means anyone.
+	// It is ignored with a Token.
+	Room string `json:"room,omitempty"`
+	// Lobby says that the client knows the Lobby and Begin messages. With a Room, up to four such
+	// players then gather until the host starts. Without it, a room starts with its second player.
+	Lobby bool `json:"lobby,omitempty"`
 }
 
 // Welcome accepts a client. Token is a secret: never log this struct.
@@ -80,5 +90,40 @@ func DecodeHello(b []byte) (Hello, *HandshakeError) {
 	if (h.Character == "") == (h.Token == "") {
 		return h, Reject("malformed", "set exactly one of character and token")
 	}
+	if h.Name != nil && !ValidName(*h.Name) {
+		return h, Reject("bad_name", "a name has at most %d letters, digits, spaces and - . '", MaxName)
+	}
+	if h.Room != "" && !ValidRoom(h.Room) {
+		return h, Reject("bad_room", "a room code has %d letters or digits of %s", RoomSize, RoomAlphabet)
+	}
 	return h, nil
+}
+
+// Room codes. Without vowels they spell no words, and 2, 5, 6 and 8 are missing because
+// they look like Z, S, G and B.
+const (
+	RoomSize     = 4
+	RoomAlphabet = "BCDFGHJKLMNPQRSTVWXZ3479"
+)
+
+// ValidRoom reports whether s is a room code.
+func ValidRoom(s string) bool {
+	return len(s) == RoomSize && strings.Trim(s, RoomAlphabet) == ""
+}
+
+// ValidName reports whether a player may be called s. Other players see it, so only characters
+// that the game can draw are allowed, and no spaces that could not be seen.
+func ValidName(s string) bool {
+	if len(s) > MaxName {
+		return false
+	}
+	for i := range len(s) {
+		switch c := s[i]; {
+		case 'A' <= c && c <= 'Z', '0' <= c && c <= '9', c == '-', c == '.', c == '\'':
+		case c == ' ' && i > 0 && i < len(s)-1 && s[i-1] != ' ':
+		default:
+			return false
+		}
+	}
+	return true
 }

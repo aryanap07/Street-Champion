@@ -20,6 +20,7 @@ export class Swatch {
 export class Paint {
   constructor(w, h) { this.w = w; this.h = h; this.px = new Uint16Array(w * h); }
   set(x, y, c) { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c; }
+  plot(x, y, c) { this.set(x, y, c); } // so that text can be painted
   get(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.px[y * this.w + x] : 0; }
   rect(x, y, w, h, c) { for (let j = Math.floor(y); j < y + h; j++) for (let i = Math.floor(x); i < x + w; i++) this.set(i, j, c); }
   line(x0, y0, x1, y1, c) {
@@ -62,5 +63,13 @@ export class Paint {
   // column shades a vertical cylinder.
   column(x, y, w, h, colors) {
     this.gradient(x, y, w, h, colors, (u) => 1 - Math.abs(u - 0.68) * 1.5);
+  }
+  // stamp puts a sprite here; map gives the colour for each of its values.
+  stamp(img, x, y, map) {
+    for (let j = 0; j < img.h; j++) for (let i = 0; i < img.w; i++) { const c = map[img.px[j * img.w + i]]; if (c) this.set(x - img.ox + i, y - img.oy + j, c); }
+  }
+  // glow lights up what is around a lamp or a neon tube: colours, near to far, over a given radius.
+  glow(cx, cy, r, colors, on = () => true) {
+    this.disc(cx, cy, r, r, (x, y, u, v) => { const d = Math.sqrt(u * u + v * v) * colors.length, k = Math.floor(d); if (on(this.get(x, y)) && d - k < BAYER[(y & 3) * 4 + (x & 3)] + 0.35 && ((x + y) & 1 || k === 0)) this.set(x, y, colors[Math.min(k, colors.length - 1)]); });
   }
 }

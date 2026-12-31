@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -224,6 +225,58 @@ func TestConnectionsPerIP(t *testing.T) {
 	}
 }
 
+// One address may reconnect all at once, but not join and leave without end.
+func TestCallRate(t *testing.T) {
+	tr := &tracker{max: 10, perIP: make(map[netip.Addr]*caller)}
+	ip, other := netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("203.0.113.10")
+	now := time.Unix(1e9, 0)
+	calls := func(ip netip.Addr, d time.Duration) (n int) {
+		for end := now.Add(d); now.Before(end); now = now.Add(10 * time.Millisecond) {
+			if tr.acquire(ip, now) == 0 {
+				tr.release(ip)
+				n++
+			}
+		}
+		return n
+	}
+	if n := calls(ip, 30*time.Second); n < callBurst+59 || n > callBurst+61 {
+		t.Errorf("%d connections in 30 s", n)
+	}
+	if tr.acquire(other, now) != 0 {
+		t.Error("somebody else is held up")
+	}
+	tr.release(other)
+	if n := calls(netip.MustParseAddr("127.0.0.1"), 5*time.Second); n != 500 {
+		t.Errorf("%d of 500 local connections", n)
+	}
+	now = now.Add(time.Hour)
+	if n := calls(ip, 10*time.Millisecond); n != 1 || len(tr.perIP) != 1 {
+		t.Errorf("%d addresses remembered", len(tr.perIP))
+	}
+}
+
+// Leaving with "bye" gives the match up at once; any other end of the connection does not.
+func TestGoodbye(t *testing.T) {
+	for _, tt := range []struct {
+		reason string
+		quit   bool
+	}{{"bye", true}, {"reconnecting", false}} {
+		ts := newTestServer(t, nil)
+		a, b := ts.mustDial(t), ts.mustDial(t)
+		a.join()
+		b.join()
+		_ = a.send(websocket.MessageBinary, proto.AppendPing(nil, 1, 1))
+		a.waitFor(proto.TypeSnapshot)
+		_ = a.Close(websocket.StatusNormalClosure, tt.reason)
+		b.waitFor(proto.TypeNotice)
+		b.waitFor(proto.TypeSnapshot)
+		b.waitFor(proto.TypeSnapshot)
+		if got := ts.mt.Forfeits.Load() == 1; got != tt.quit {
+			t.Errorf("%q: forfeit is %t", tt.reason, got)
+		}
+	}
+}
+
 func TestClientIP(t *testing.T) {
 	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	tests := []struct{ name, remote, xff, want string }{
@@ -233,6 +286,7 @@ func TestClientIP(t *testing.T) {
 		{"client-supplied prefix is ignored", "10.0.0.1:5000", "1.1.1.1, 203.0.113.9", "203.0.113.9"},
 		{"behind two proxies", "10.0.0.1:5000", "203.0.113.9, 10.0.0.2", "203.0.113.9"},
 		{"garbage", "10.0.0.1:5000", "nonsense", "10.0.0.1"},
+		{"with a port", "10.0.0.1:5000", "203.0.113.9:4711", "203.0.113.9"},
 		{"mapped IPv4", "[::ffff:198.51.100.7]:5000", "", "198.51.100.7"},
 	}
 	for _, tt := range tests {
@@ -436,6 +490,9 @@ func TestReattachAndLogsHoldNoTokens(t *testing.T) {
 	ts := newTestServer(t, nil)
 	a, b := ts.mustDial(t), ts.mustDial(t)
 	tokenA, tokenB := a.join(), b.join()
+	if err := a.send(websocket.MessageBinary, proto.AppendPing(nil, 1, 1)); err != nil { // still here
+		t.Fatal(err)
+	}
 	if ms := a.waitFor(proto.TypeMatchStart).MatchStart; ms.Resumed {
 		t.Error("a fresh match claims to be resumed")
 	}
@@ -520,4 +577,96 @@ func TestSilentClientIsDropped(t *testing.T) {
 			t.Error("a dropped connection still accepts messages")
 		}
 	})
+}
+
+// Both players learn both names, also after a reconnection. A page from before there were names
+// would not understand the message, so it gets none.
+func TestNames(t *testing.T) {
+	ts := newTestServer(t, nil)
+	a, b := ts.mustDial(t), ts.mustDial(t)
+	w := a.hello(`{"type":"hello","protocol_version":1,"character":"ossa_vane","name":"ANA"}`)
+	b.join()
+	if err := a.send(websocket.MessageBinary, proto.AppendPing(nil, 1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if m := a.waitFor(proto.TypeNames); !slices.Equal(m.Names, []string{"ANA", ""}) {
+		t.Errorf("names %q", m.Names)
+	}
+	a.waitFor(proto.TypeMatchStart) // comes after the names
+	for range 20 {
+		raw, err := b.recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if raw[1] == proto.TypeNames {
+			t.Fatal("names sent to a client that does not know them")
+		}
+	}
+	a2 := ts.mustDial(t)
+	a2.hello(`{"type":"hello","protocol_version":1,"token":"` + w["token"].(string) + `","name":"IGNORED"}`)
+	if m := a2.waitFor(proto.TypeNames); !slices.Equal(m.Names, []string{"ANA", ""}) {
+		t.Errorf("names after a reconnection %q", m.Names)
+	}
+}
+
+// Friends gather in a lobby until the first of them starts the match, for all at once.
+func TestLobby(t *testing.T) {
+	ts := newTestServer(t, nil)
+	join := func(name string) (*testConn, map[string]any) {
+		c := ts.mustDial(t)
+		return c, c.hello(`{"type":"hello","protocol_version":1,"character":"ossa_vane","name":"` + name + `","room":"BCDF","lobby":true}`)
+	}
+	players := make([]*testConn, 3)
+	for i, name := range []string{"ANA", "BO", "CLEO"} {
+		players[i], _ = join(name)
+	}
+	for {
+		if l := players[0].waitFor(proto.TypeLobby).Lobby; len(l.Members) == 3 {
+			if l.You != 0 || l.Members[2].Name != "CLEO" {
+				t.Fatalf("%+v", l)
+			}
+			break
+		}
+	}
+	begin := func(c *testConn) {
+		if err := c.send(websocket.MessageBinary, proto.AppendBegin(nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin(players[1]) // not the host
+	begin(players[0])
+	if l := players[2].waitFor(proto.TypeLobby).Lobby; l.Starting { // whoever joined last has yet to answer
+		t.Error("said to start although only a guest asked")
+	}
+	for _, c := range players {
+		if err := c.send(websocket.MessageBinary, proto.AppendPing(nil, 1, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, c := range players {
+		if m := c.waitFor(proto.TypeMatchStart).MatchStart; m.Players != 3 || int(m.Slot) != i {
+			t.Errorf("player %d: %+v", i, m)
+		}
+	}
+	begin(players[0]) // too late, and harmless
+	late, _ := join("DAN")
+	if l := late.waitFor(proto.TypeLobby).Lobby; len(l.Members) != 1 || l.Fighting != 3 {
+		t.Errorf("a latecomer sees %+v", l)
+	}
+	for _, name := range []string{"EVE", "FAY", "GUS"} {
+		if _, w := join(name); w["type"] != "welcome" {
+			t.Fatal(w)
+		}
+	}
+	if _, w := join("HAL"); w["code"] != "room_full" {
+		t.Errorf("a fifth player: %v", w)
+	}
+}
+
+func TestHousehold(t *testing.T) {
+	for in, want := range map[string]string{"203.0.113.9": "203.0.113.9", "2001:db8:1:2:3:4:5:6": "2001:db8:1:2::", "2001:db8:1:2::9": "2001:db8:1:2::", "2001:db8:1:3::9": "2001:db8:1:3::"} {
+		if got := household(netip.MustParseAddr(in)); got.String() != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
 }

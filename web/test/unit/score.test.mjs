@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WEB, newSim } from '../helpers.mjs';
-import { ACT, MOVE, MOVE_IDS, PHASE } from '../../js/sim.js';
+import { ACT, MOVE, MOVE_IDS, PHASE, ROSTER } from '../../js/sim.js';
 import { Video, W } from '../../js/gfx.js';
 import { C, loadPalettes } from '../../js/ui.js';
 import { portrait } from '../../js/art/portraits.js';
@@ -12,10 +12,11 @@ import { FightView, shares } from '../../js/fight.js';
 import { LocalMatch } from '../../js/local.js';
 import { createBot } from '../../js/bot.js';
 
-const json = (n) => JSON.parse(readFileSync(`${WEB}data/${n}.json`)), rules = json('rules'), characters = [json('ossa_vane'), json('brug_tallow')];
+const json = (n) => JSON.parse(readFileSync(`${WEB}data/${n}.json`)), rules = json('rules'), characters = ROSTER.map(json);
 const moves = characters.map((d) => Object.fromEntries(d.moves.map((m) => [MOVE_IDS.indexOf(m.id), m])));
-const screen = (match) => new FightView({ match, data: { rules, characters }, audio: { effect() {} }, options: { flash: true }, mode: 'practice', cards: match.chars.map((c) => portrait(c, 'set')) });
-const newer = (p, o, act) => p.action === act && (o.action !== act || (p.stun >= o.stun && p.stun > 0)); // stun runs down unless a new blow sets it
+const screen = (match) => new FightView({ match, data: { rules, characters }, audio: { effect() {} }, options: { flash: true }, mode: 'practice', cards: match.chars.map((c) => [portrait(c), portrait(c, 'fury')]) });
+// Stun runs down unless a new blow sets it. A light blow may set it to just what was left of a heavy one: then the attacker's own contact tells.
+const newer = (p, o, act, foe, before) => p.action === act && (o.action !== act || (p.stun >= o.stun && p.stun > 0) || (foe.contact === (act === ACT.HITSTUN ? 1 : 2) && before.contact === 0));
 
 // MATCHES=3000 FIRST=1000000 runs a longer watch with other matches.
 const { MATCHES = 60, FIRST = 0 } = process.env;
@@ -28,7 +29,7 @@ for (const [first, matches] of [[Number(FIRST), Number(MATCHES)], [2000000, 2]])
   const kinds = [() => createBot(3, rnd), () => { let c, n = 0; return () => { if (n-- <= 0) { c = { buttons: Math.floor(rnd() * 32), move: Math.floor(rnd() * 6) }; n = Math.floor(rnd() * 14); } return c; }; }, () => () => ({ buttons: 0, move: rnd() < 0.004 ? 1 + Math.floor(rnd() * 4) : 0 })];
   for (let k = first; k < first + matches; k++) {
     let now = 0, a = null;
-    const match = new LocalMatch({ sim, chars: [k & 1, (k >> 1) & 1], seed: BigInt(k), players: k % 20 === 19 ? [0, 1].map(() => () => ({ buttons: 0, move: 0 })) : [kinds[k % 3](), kinds[Math.floor(k / 3) % 3]()], now: () => now });
+    const match = new LocalMatch({ sim, chars: [k % 8, Math.floor(k / 8 + k) % 8], seed: BigInt(k), players: k % 20 === 19 ? [0, 1].map(() => () => ({ buttons: 0, move: 0 })) : [kinds[k % 3](), kinds[Math.floor(k / 3) % 3]()], now: () => now });
     const each = screen(match), pairs = screen(match), wins = [0, 0], run = [0, 0]; // pairs sees every second frame only
     while (match.status !== 'over') {
       now += 1000 / 60; match.view(now);
@@ -41,13 +42,13 @@ for (const [first, matches] of [[Number(FIRST), Number(MATCHES)], [2000000, 2]])
       } else if (a) for (const i of [0, 1]) {
         const p = b.p[i], o = a.p[i], foe = b.p[1 - i], lost = o.health - p.health, thrown = o.action === ACT.GRABBED && p.action === ACT.KNOCKDOWN;
         if (a.phase !== PHASE.FIGHT) assert.equal(lost, 0, `${at}: damage outside the fight`);
-        else if (thrown || newer(p, o, ACT.HITSTUN)) {
+        else if (thrown || newer(p, o, ACT.HITSTUN, foe, a.p[1 - i])) {
           const ok = (thrown ? [MOVE.THROW] : [foe.move, a.p[1 - i].move]).some((id) => { const m = moves[foe.char][id]; return m && lost === Math.min(m.damage, o.health); });
           assert.ok(ok, `${at}: lost ${lost}`);
           run[1 - i] = !thrown && o.action === ACT.HITSTUN && o.stun > 1 ? run[1 - i] + 1 : 1;
           seen[thrown ? 'throw' : 'hit']++; if (run[1 - i] > 1) seen.combo++;
           assert.equal(each.combo[1 - i].n, run[1 - i], `${at}: hits in a row`);
-        } else if (newer(p, o, ACT.BLOCKSTUN)) { // 12 of 100, never the last point
+        } else if (newer(p, o, ACT.BLOCKSTUN, foe, a.p[1 - i])) { // 12 of 100, never the last point
           assert.ok([foe.move, a.p[1 - i].move].some((id) => { const m = moves[foe.char][id]; return m && lost === Math.min(Math.floor(m.damage * 0.12), o.health - 1); }), `${at}: a block cost ${lost}`);
           seen.block++;
         } else assert.equal(lost, 0, `${at}: health changed without a hit`);

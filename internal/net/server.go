@@ -45,7 +45,7 @@ type Server struct {
 // NewServer returns the handler for the game endpoint.
 func NewServer(cfg Config, rooms room.Config, m *match.Manager, log *slog.Logger, mt *metrics.Metrics) *Server {
 	return &Server{cfg: cfg, rooms: rooms, manager: m, log: log, metrics: mt,
-		conns: tracker{max: cfg.MaxConnsPerIP, perIP: make(map[netip.Addr]int)}}
+		conns: tracker{max: cfg.MaxConnsPerIP, perIP: make(map[netip.Addr]*caller)}}
 }
 
 // DataHash is the hex form of the game data hash used in the handshake.
@@ -87,10 +87,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusBadRequest, "bad remote address")
 		return
 	}
-	switch status := s.conns.acquire(ip); status {
+	home := household(ip)
+	switch status := s.conns.acquire(home, time.Now()); status {
 	case 0:
-		defer s.conns.release(ip)
+		defer s.conns.release(home)
 	case http.StatusTooManyRequests:
+		if r.Header.Get("X-Forwarded-For") != "" {
+			s.log.Warn("an address is at its limit; if it belongs to a proxy, add it to DUEL_TRUSTED_PROXIES", "address", ip.String())
+		}
 		refuse(status, "too many connections from this address")
 		return
 	default:
@@ -117,7 +121,7 @@ func (s *Server) serve(ctx context.Context, ws *websocket.Conn, log *slog.Logger
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := &conn{
-		ws: ws, log: log, metrics: s.metrics, cancel: cancel,
+		ws: ws, log: log, metrics: s.metrics, cancel: cancel, manager: s.manager,
 		out: make(chan *proto.Buf, sendQueue), closing: make(chan closeRequest, 1),
 	}
 	defer c.recoverPanic("handshake")
@@ -133,7 +137,7 @@ func (s *Server) serve(ctx context.Context, ws *websocket.Conn, log *slog.Logger
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 		defer cancel()
-		s.manager.Leave(ctx, session, c)
+		s.manager.Leave(ctx, session, c, c.quit)
 	}()
 	s.metrics.ConnectedPlayers.Add(1)
 	defer s.metrics.ConnectedPlayers.Add(-1)
@@ -153,12 +157,13 @@ func (s *Server) serve(ctx context.Context, ws *websocket.Conn, log *slog.Logger
 		return
 	}
 	c.heard.Store(time.Now().UnixNano())
+	defer c.closeWhenDone(ctx)()
 	written := make(chan struct{})
 	go func() {
 		defer close(written)
 		c.write(ctx)
 	}()
-	c.read(ctx, session)
+	c.read(session)
 	// A requested close is left to finish its goodbye, which is bounded by the write and
 	// close timeouts. Otherwise the peer is gone and the writer can stop now.
 	if !c.ending.Load() {
@@ -185,6 +190,7 @@ func (s *Server) handshake(ctx context.Context, c *conn) (*match.Session, string
 	if hello.DataHash != "" && hello.DataHash != DataHash() {
 		return nil, "", proto.Reject("bad_data", "game data differs from the server's")
 	}
+	c.named = hello.Name != nil
 	if hello.Token != "" {
 		session, err := s.manager.Lookup(hello.Token)
 		if err == nil {
@@ -201,10 +207,16 @@ func (s *Server) handshake(ctx context.Context, c *conn) (*match.Session, string
 		return nil, "", proto.Reject("unknown_character", "no such character")
 	}
 	session, token := s.manager.NewSession(char)
+	if hello.Name != nil {
+		session.Name = *hello.Name
+	}
+	session.Code, session.Lobby = hello.Room, hello.Lobby
 	c.log = c.log.With("player_id", session.ID)
 	switch err := s.manager.Enqueue(session, c); {
 	case errors.Is(err, match.ErrQueueFull):
 		return nil, "", proto.Reject("queue_full", "the matchmaking queue is full")
+	case errors.Is(err, match.ErrRoomFull):
+		return nil, "", proto.Reject("room_full", "the room has no free seat")
 	case err != nil:
 		return nil, "", proto.Reject("shutting_down", "the server is shutting down")
 	}

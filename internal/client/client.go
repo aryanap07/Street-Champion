@@ -22,6 +22,8 @@ type Config struct {
 	URL        string
 	Character  string // to join the queue
 	Token      string // to reattach instead
+	Room       string // to wait in this private room instead of the queue
+	Players    int    // in a room: its host starts the match when so many are there
 	Origin     string
 	Header     http.Header
 	HTTPClient *http.Client
@@ -95,6 +97,7 @@ type session struct {
 	lastAt time.Time
 	ended  bool
 	endAt  uint32
+	begin  bool // this is the host, and everybody is there
 }
 
 // Run connects, plays, and returns when the match is over, StopAfter is reached, ctx ends or
@@ -141,14 +144,18 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 	s.res.Frames = s.state.Frame
 	s.res.RTT = s.clock.rtt.value()
 	if err == nil {
-		// Read until the server confirms, so nothing queued is lost.
-		_ = ws.Close(websocket.StatusNormalClosure, "bye")
+		// Read until the server confirms, so nothing queued is lost. "bye" would give up the match.
+		why := "bye"
+		if !s.ended {
+			why = "back later"
+		}
+		_ = ws.Close(websocket.StatusNormalClosure, why)
 	}
 	return s.res, err
 }
 
 func hello(ctx context.Context, ws *websocket.Conn, cfg *Config) (w proto.Welcome, err error) {
-	b, err := json.Marshal(proto.Hello{Type: proto.HelloType, ProtocolVersion: int(proto.Version), Character: cfg.Character, Token: cfg.Token})
+	b, err := json.Marshal(proto.Hello{Type: proto.HelloType, ProtocolVersion: int(proto.Version), Character: cfg.Character, Token: cfg.Token, Room: cfg.Room, Lobby: cfg.Room != ""})
 	if err != nil {
 		return w, err
 	}
@@ -194,6 +201,7 @@ func (s *session) loop(ctx context.Context) error {
 	}()
 	ticker := time.NewTicker(s.clock.tick)
 	defer ticker.Stop()
+	var giveUp <-chan time.Time // set once nothing can be sent any more
 	var msg proto.ServerMessage
 	for {
 		select {
@@ -208,12 +216,21 @@ func (s *session) loop(ctx context.Context) error {
 				return err
 			}
 			if s.done() {
-				return s.farewell(ctx)
+				if err := s.farewell(ctx); err != nil || s.cfg.Wrap != nil {
+					return err
+				}
+				s.settle(ctx, incoming)
+				return nil
 			}
 		case <-ticker.C:
 			if err := s.tick(ctx, time.Now()); err != nil {
-				return err
+				// The server has closed the connection. Its goodbye may still be unread, and reading
+				// ends with an error of its own if there is none.
+				ticker.Stop()
+				giveUp = time.After(2 * time.Second)
 			}
+		case <-giveUp:
+			return errors.New("client: connection lost")
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -260,13 +277,37 @@ func (s *session) farewell(ctx context.Context) error {
 	return nil
 }
 
+// settle waits until the server has read everything. Closing a connection on which messages are still
+// arriving can make the network throw away those that the server has not read yet.
+func (s *session) settle(ctx context.Context, incoming <-chan []byte) {
+	const last = 1<<32 - 1
+	s.buf = proto.AppendPing(s.buf[:0], last, 0)
+	if s.t.Write(ctx, s.buf) != nil {
+		return
+	}
+	timeout := time.After(time.Second)
+	var msg proto.ServerMessage
+	for {
+		select {
+		case b, ok := <-incoming:
+			if !ok || proto.DecodeServer(b, &msg) != nil || msg.Type == proto.TypePong && msg.Seq == last {
+				return
+			}
+		case <-timeout:
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 func (s *session) handle(ctx context.Context, m *proto.ServerMessage, now time.Time) error {
 	switch m.Type {
 	case proto.TypeMatchStart:
 		s.res.Slot = int(m.MatchStart.Slot)
 		s.delay = int(m.MatchStart.InputDelay)
 		if !m.MatchStart.Resumed && !s.have {
-			st, err := sim.NewMatch(m.MatchStart.Seed, m.MatchStart.Chars)
+			st, err := sim.NewMatch(m.MatchStart.Seed, m.MatchStart.Chars[:m.MatchStart.Players])
 			if err != nil {
 				return err
 			}
@@ -285,6 +326,8 @@ func (s *session) handle(ctx context.Context, m *proto.ServerMessage, now time.T
 		return s.fullState(ctx, m)
 	case proto.TypePong:
 		s.clock.pong(now, now.Sub(s.start)-time.Duration(m.Time))
+	case proto.TypeLobby:
+		s.begin = m.Lobby.You == 0 && len(m.Lobby.Members) == s.cfg.Players && !m.Lobby.Starting
 	case proto.TypeError:
 		s.res.ServerError = m.Text
 	case proto.TypeMatchEnd:
@@ -371,9 +414,7 @@ func (s *session) advance(ctx context.Context) error {
 			s.cfg.OnFrame(frame, r.local)
 		}
 		if (frame+1)%uint32(s.cfg.ReportEvery) == 0 {
-			if err := s.report(ctx, frame); err != nil {
-				return err
-			}
+			_ = s.report(ctx, frame) // a lost connection shows when reading
 		}
 	}
 	return nil
@@ -408,6 +449,12 @@ func (s *session) tick(ctx context.Context, now time.Time) error {
 		s.buf = proto.AppendPing(s.buf[:0], due, uint64(elapsed))
 		if err := s.t.Write(ctx, s.buf); err != nil {
 			return err
+		}
+		if s.begin && !s.have {
+			s.buf = proto.AppendBegin(s.buf[:0])
+			if err := s.t.Write(ctx, s.buf); err != nil {
+				return err
+			}
 		}
 	}
 	if !s.have || !s.clock.ready() || s.ended {

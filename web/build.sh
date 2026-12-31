@@ -6,6 +6,11 @@ cd "$(dirname "$0")/.."
 GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w" -o web/sim.wasm ./cmd/wasm
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web/wasm_exec.js
 chmod u+w web/wasm_exec.js
+# A smaller copy for the server to hand out: a quarter less than with gzip.
+rm -f web/sim.wasm.br
+if command -v node >/dev/null; then
+  node -e 'const { brotliCompressSync: pack } = require("zlib"), fs = require("fs"); fs.writeFileSync("web/sim.wasm.br", pack(fs.readFileSync("web/sim.wasm")))'
+fi
 cp internal/gamedata/data/*.json web/data/
 go run ./cmd/webtools
 mkdir -p web/.build

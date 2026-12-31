@@ -45,11 +45,15 @@ type conn struct {
 	out     chan *proto.Buf
 	closing chan closeRequest
 	cancel  context.CancelFunc // disconnects at once
-	gone    atomic.Bool        // no longer accepts messages
-	ending  atomic.Bool        // the writer has been asked to close the connection
-	heard   atomic.Int64       // Unix nanoseconds of the last message
+	manager *match.Manager
+	named   bool         // the client knows the Names message; set before it joins
+	gone    atomic.Bool  // no longer accepts messages
+	ending  atomic.Bool  // the writer has been asked to close the connection
+	heard   atomic.Int64 // Unix nanoseconds of the last message
+	slow    *time.Timer  // disconnects if a write takes too long; owned by the writer
 
 	// Owned by the reader.
+	quit       bool // the player has said goodbye and will not come back
 	limiter    rateLimiter
 	violations int
 	msg        proto.ClientMessage
@@ -60,6 +64,10 @@ var _ room.Client = (*conn)(nil)
 
 // Send implements room.Client.
 func (c *conn) Send(b *proto.Buf) bool {
+	if !c.named && len(b.B) > 1 && b.B[1] == proto.TypeNames {
+		b.Release()
+		return true
+	}
 	if c.gone.Load() {
 		b.Release()
 		return false
@@ -113,6 +121,9 @@ func (c *conn) recoverPanic(where string) {
 
 // write is the writer goroutine: the only one that writes messages after the handshake.
 func (c *conn) write(ctx context.Context) {
+	c.slow = time.AfterFunc(writeTimeout, c.cancel)
+	c.slow.Stop() // until there is something to write
+	defer c.slow.Stop()
 	defer func() {
 		c.gone.Store(true)
 		c.cancel()
@@ -133,15 +144,16 @@ func (c *conn) write(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case b := <-c.out:
-			if !c.writeOne(ctx, b) {
+			if !c.writeOne(b) {
 				return
 			}
 		case req := <-c.closing:
 			for len(c.out) > 0 {
-				if !c.writeOne(ctx, <-c.out) {
+				if !c.writeOne(<-c.out) {
 					return
 				}
 			}
+			c.slow.Stop()                      // Close has time limits of its own
 			_ = c.ws.Close(req.code, req.text) // waits at most 5 s for the peer to agree
 			return
 		case now := <-idle.C:
@@ -153,24 +165,37 @@ func (c *conn) write(ctx context.Context) {
 	}
 }
 
-func (c *conn) writeOne(ctx context.Context, b *proto.Buf) bool {
+// writeOne does not hand the library a context that can end, because it would then set up and take
+// down a hook for every message. The connection is closed from outside instead: see closeWhenDone.
+func (c *conn) writeOne(b *proto.Buf) bool {
 	defer b.Release()
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-	if err := c.ws.Write(ctx, websocket.MessageBinary, b.B); err != nil {
+	c.slow.Reset(writeTimeout)
+	defer c.slow.Stop()
+	if err := c.ws.Write(context.Background(), websocket.MessageBinary, b.B); err != nil {
 		c.log.Debug("write failed", "err", err)
 		return false
 	}
 	return true
 }
 
-// read is the reader loop. It returns when the connection ends.
-func (c *conn) read(ctx context.Context, s *match.Session) {
+// closeWhenDone closes the connection once ctx ends, which makes a pending read or write return.
+func (c *conn) closeWhenDone(ctx context.Context) (stop func() bool) {
+	return context.AfterFunc(ctx, func() { _ = c.ws.CloseNow() })
+}
+
+// goodbye is the reason with which a client closes its connection when the player leaves for good.
+// Without it, as when a line breaks or a page is reloaded, the player is expected back.
+const goodbye = "bye"
+
+// read is the reader loop. It returns when the connection ends, for which see closeWhenDone.
+func (c *conn) read(s *match.Session) {
 	defer c.recoverPanic("reader")
 	for {
-		typ, data, err := c.readMessage(ctx)
+		typ, data, err := c.readMessage(context.Background())
 		if err != nil {
 			c.log.Debug("read ended", "err", err)
+			var closed websocket.CloseError
+			c.quit = errors.As(err, &closed) && closed.Code == websocket.StatusNormalClosure && closed.Reason == goodbye
 			if errors.Is(err, errTooBig) {
 				c.closeWith(closeRequest{websocket.StatusMessageTooBig, "message too big"})
 			}
@@ -255,6 +280,13 @@ func (c *conn) dispatch(s *match.Session) {
 		b := proto.GetBuf()
 		b.B = proto.AppendPong(b.B, c.msg.Seq, c.msg.Time, frame)
 		c.Send(b)
+		if r == nil {
+			c.manager.Present(s)
+		}
+		return
+	}
+	if c.msg.Type == proto.TypeBegin {
+		c.manager.Begin(s) // a second press, when the match has begun, does nothing
 		return
 	}
 	if r == nil {

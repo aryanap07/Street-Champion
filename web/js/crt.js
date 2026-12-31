@@ -44,6 +44,7 @@ void main() {
 
 export class Tube {
   constructor(canvas) {
+    this.at = { x: 0, y: 0, w: W * 2, h: H * 2 };
     this.canvas = canvas;
     this.look = 0;
     this.strain = 0; // 0: every pixel of the display, 1: at most 3 per game pixel, 2: at most 2 and no filter
@@ -81,9 +82,11 @@ export class Tube {
     this.uSize = gl.getUniformLocation(prog, 'size'); this.uLook = gl.getUniformLocation(prog, 'look');
     return true;
   }
+  // place puts the picture on the page, in CSS pixels.
+  place(at) { this.at = at; this.resize(); }
   resize() {
-    const dpr = window.devicePixelRatio || 1, ww = window.innerWidth, wh = window.innerHeight;
-    const h = Math.min(wh, (ww * 3) / 4), w = (h * 4) / 3, { canvas } = this;
+    const dpr = window.devicePixelRatio || 1, { x, y, w, h } = this.at, { canvas } = this;
+    canvas.style.left = `${Math.round(x)}px`; canvas.style.top = `${Math.round(y)}px`;
     canvas.style.width = `${Math.floor(w)}px`; canvas.style.height = `${Math.floor(h)}px`;
     const k = Math.min(dpr, [Infinity, 3 * H, 2 * H][this.strain] / h), pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
     if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }

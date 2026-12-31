@@ -2,66 +2,151 @@ package sim
 
 import "streetchampion/internal/gamedata"
 
-// resolveAttacks decides what both fighters' attacks do from the same snapshot of the state,
-// then applies the outcomes, so trades and double knockouts are symmetrical.
+const nobody = -1
+
+// resolveAttacks decides what all attacks do from the same snapshot of the state, then applies the
+// outcomes, so trades and double knockouts are symmetrical. A strike hits everybody it touches.
 func resolveAttacks(s *State) {
-	var contact [2]uint8
-	var grab [2]bool
-	for i := range s.P {
-		contact[i] = strike(&s.P[i], &s.P[1-i])
-		grab[i] = grabs(&s.P[i], &s.P[1-i])
-	}
-	// A strike beats a grab that connects on the same frame.
-	for i := range s.P {
-		if contact[1-i] != ContactNone {
-			grab[i] = false
+	n := int(s.N)
+	var contact [MaxPlayers][MaxPlayers]uint8 // attacker, defender
+	var struck [MaxPlayers]bool
+	hit := false
+	for i := range n {
+		for k := range n {
+			if i == k || out(&s.P[i]) || out(&s.P[k]) {
+				continue
+			}
+			c := strike(&s.P[i], &s.P[k])
+			contact[i][k] = c
+			struck[k] = struck[k] || c != ContactNone
+			hit = hit || c == ContactHit
 		}
 	}
-	if grab[0] && grab[1] {
-		throwTech(s)
-		return
-	}
+	grab := resolveGrabs(s, &struck)
 
-	// One draw serves both sides of a trade, so neither player slot is favoured.
+	// One draw serves all sides of a trade, so no player slot is favoured.
 	var random uint64
-	if contact[0] == ContactHit || contact[1] == ContactHit {
+	if hit {
 		random = draw(s)
 	}
 	attackers := s.P
-	for i := range s.P {
-		if contact[i] != ContactNone {
-			s.P[i].Contact = contact[i]
+	for i := range n {
+		for k := range n {
+			if c := contact[i][k]; c != ContactNone && s.P[i].Contact != ContactHit {
+				s.P[i].Contact = c
+			}
 		}
 	}
-	for i := range s.P {
-		att, def := &attackers[i], &s.P[1-i]
-		switch {
-		case contact[i] != ContactNone:
-			applyStrike(att, def, contact[i], -awayFrom(s, i), random)
-		case grab[i]:
-			hold := &s.P[i]
-			hold.Action, hold.ActionFrame, hold.VX = ActThrowHold, 0, 0
-			def.Action, def.ActionFrame, def.Stun, def.VX = ActGrabbed, 0, 0, 0
-			def.Move, def.Contact, def.Crouching = gamedata.MoveNone, ContactNone, 0
-			clearBuffer(def)
+	for k := range n {
+		if struck[k] {
+			applyStrikes(s, &attackers, &contact, k, random)
 		}
+	}
+	for i := range n {
+		if grab[i] == nobody {
+			continue
+		}
+		hold, def := &s.P[i], &s.P[grab[i]]
+		hold.Action, hold.ActionFrame, hold.VX = ActThrowHold, 0, 0
+		def.Action, def.ActionFrame, def.Stun, def.VX = ActGrabbed, 0, 0, 0
+		def.Move, def.Contact, def.Crouching = gamedata.MoveNone, ContactNone, 0
+		if brawl(s) {
+			hold.Other, def.Other = uint8(grab[i]), uint8(i)
+		}
+		clearBuffer(def)
 	}
 }
 
-func applyStrike(att, def *Player, contact uint8, dir int32, random uint64) {
-	m := currentMove(att)
+// resolveGrabs returns whom each player catches on this frame. A strike beats a grab that connects
+// on the same frame, two who grab each other break apart, and the nearest of several gets the victim.
+func resolveGrabs(s *State, struck *[MaxPlayers]bool) (grab [MaxPlayers]int) {
+	n := int(s.N)
+	for i := range grab {
+		grab[i] = nobody
+	}
+	gap := func(i, k int) int32 { d := s.P[i].X - s.P[k].X; return max(d, -d) }
+	for i := range n {
+		for d := 1; d < n; d++ { // starting with the next player, so that no slot is favoured in a tie
+			k := (i + d) % n
+			if !out(&s.P[i]) && !out(&s.P[k]) && !struck[i] && !struck[k] && grabs(&s.P[i], &s.P[k]) &&
+				(grab[i] == nobody || gap(i, k) < gap(i, grab[i])) {
+				grab[i] = k
+			}
+		}
+	}
+	wanted := grab
+	for i := range n {
+		k := wanted[i]
+		if k == nobody {
+			continue
+		}
+		if wanted[k] == i {
+			if i < k {
+				throwTech(&s.P[i], &s.P[k])
+			}
+			grab[i] = nobody
+			continue
+		}
+		mutual := wanted[k] != nobody && wanted[wanted[k]] == k
+		for d := 1; d < n; d++ {
+			o := (i + d) % n
+			nearer := o != k && wanted[o] == k && (gap(o, k) < gap(i, k) || gap(o, k) == gap(i, k) && (o-k+n)%n < (i-k+n)%n)
+			if mutual || nearer || wanted[o] == i { // whoever is caught catches nobody
+				grab[i] = nobody
+			}
+		}
+	}
+	return grab
+}
+
+// applyStrikes deals player k all strikes that reached them on this frame.
+func applyStrikes(s *State, attackers *[MaxPlayers]Player, contact *[MaxPlayers][MaxPlayers]uint8, k int, random uint64) {
+	r := &gamedata.Data.Rules
+	def := &s.P[k]
+	var hits uint8
+	var damage, chip, push, pull int32
+	var hitstun, blockstun uint16
+	for i := range attackers[:s.N] {
+		c := contact[i][k]
+		if c == ContactNone {
+			continue
+		}
+		att := &attackers[i]
+		m, dir := currentMove(att), -awayFrom(att, &attackers[k])
+		speed := m.KnockbackHit
+		if c == ContactBlocked {
+			speed = m.KnockbackBlock
+			chip += m.Damage * r.BlockDamagePercent / 100
+			blockstun = max(blockstun, m.Blockstun)
+		} else {
+			hits++
+			damage += m.Damage + spread(m, random)
+			hitstun = max(hitstun, m.Hitstun)
+		}
+		push, pull = max(push, dir*speed), min(pull, dir*speed)
+	}
 	def.ActionFrame, def.Move, def.Contact = 0, gamedata.MoveNone, ContactNone
-	if contact == ContactBlocked {
-		// A block costs a little health, but never the round.
-		def.Health = max(1, def.Health-m.Damage*gamedata.Data.Rules.BlockDamagePercent/100)
-		def.Action, def.Stun, def.VX = ActBlockstun, m.Blockstun, dir*m.KnockbackBlock
+	def.VX = push + pull // blows from both sides cancel out
+	if chip > 0 || hits == 0 {
+		def.Health = max(1, def.Health-chip) // a block costs a little health, but never the round
+	}
+	if hits == 0 {
+		def.Action, def.Stun = ActBlockstun, blockstun
 		return
 	}
-	def.Health = max(0, def.Health-m.Damage-spread(m, random))
-	def.Action, def.Stun, def.VX = ActHitstun, m.Hitstun, dir*m.KnockbackHit
-	def.Crouching = 0
+	def.Health = max(0, def.Health-damage)
+	def.Action, def.Stun, def.Crouching = ActHitstun, hitstun, 0
 	if airborne(def) {
-		def.VY = gamedata.Data.Rules.AirHitVelocity
+		def.VY = r.AirHitVelocity
+	}
+	if !brawl(s) {
+		return
+	}
+	switch def.Hits += hits; {
+	case out(def):
+		fall(def)
+	case def.Hits >= r.ComboLimit && !airborne(def): // several rivals could else hold one forever
+		def.Action, def.Stun = ActKnockdown, r.AirHitKnockdown
 	}
 }
 
@@ -91,6 +176,9 @@ func grabs(att, def *Player) bool {
 }
 
 func invulnerable(p *Player) bool {
+	if p.Safe > 0 {
+		return true
+	}
 	switch p.Action {
 	case ActKnockdown, ActThrowHold, ActGrabbed, ActThrowTech:
 		return true

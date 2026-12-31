@@ -53,7 +53,7 @@ children.push(files);
 files.on('exit', () => { console.error('The page could not be served.'); stop(1); });
 await new Promise((r) => { files.stdout.once('data', r); });
 
-const url = `http://localhost:${page}/${game === 8080 ? '' : `?server=ws://localhost:${game}/ws`}`;
+const url = `http://localhost:${page}/?server=ws://localhost:${game}/ws`;
 console.log(`\n  Street Champion:  ${url}\n`);
 console.log(online ? '  VERSUS: open the address in two windows.  PRACTICE: against the computer.' : '  The game server is not running, so only PRACTICE works. Install Go for VERSUS.');
 console.log('  Ctrl-C stops the game.\n');

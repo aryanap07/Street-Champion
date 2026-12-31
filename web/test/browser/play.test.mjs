@@ -32,7 +32,9 @@ test('two browsers play a match', { timeout: 400000 }, async (t) => {
   const frame = (p) => p.evaluate(() => window.game.session?.confirmed?.frame ?? -1);
   const stored = (p) => p.evaluate(() => sessionStorage.length);
   const join = async (p, brug) => {
-    await on(p, 'Title'); await press(p, 'Enter'); await on(p, 'Menu'); await press(p, 'Enter'); await on(p, 'Select');
+    await on(p, 'Title'); await press(p, 'Enter'); await on(p, 'Menu'); await press(p, 'Enter'); await on(p, 'NameEntry');
+    if (brug) await p.keyboard.type('Mia fm', { delay: 40 }); // f and m are shortcuts elsewhere
+    await press(p, 'Enter'); await on(p, 'Select');
     if (brug) await press(p, 'KeyD');
     await press(p, 'Enter');
   };
@@ -42,6 +44,7 @@ test('two browsers play a match', { timeout: 400000 }, async (t) => {
   await join(b, true);
   await Promise.all([on(a, 'Fight'), on(b, 'Fight')]);
   await sleep(250); await a.screenshot({ path: `${SHOTS}versus-online.png` });
+  for (const p of [a, b]) assert.deepEqual(await p.evaluate(() => [window.game.screen.view.names, window.game.muted ?? false, document.fullscreenElement]), [['Vera Cross', 'MIA FM'], false, null]);
   assert.equal(await stored(a), 1, 'token kept for a reload');
 
   // A is played by the computer through the same path as a player's inputs; B by real key presses.
@@ -97,12 +100,13 @@ test('practice: pause stops the match, and it plays to the result', { timeout: 1
   t.after(async () => { await browser.close(); files.kill(); });
   const p = await browser.newPage({ viewport: { width: 768, height: 576 } }), said = [];
   p.on('console', (m) => { if (!/GPU stall/.test(m.text())) said.push(m.text()); }); p.on('pageerror', (e) => said.push(e.stack));
+  await p.addInitScript(() => localStorage.setItem('streetchampion.options', '{"taught":true}')); // the computer fights at once
   await p.goto(page);
   const on = (n) => p.waitForFunction((x) => window.game?.screen.constructor.name === x && !window.game.next && window.game.fade < 8, n, { timeout: 80000, polling: 50 });
   const press = async (k) => { await p.keyboard.down(k); await sleep(50); await p.keyboard.up(k); await sleep(50); };
   await on('Title'); t.diagnostic(`title after ${Math.round(await p.evaluate(() => performance.now()))} ms`);
-  await press('Enter'); await on('Menu'); await press('KeyS'); await press('Enter'); await on('Select');
-  await press('Enter'); await sleep(900); await press('Enter'); await on('Fight'); await sleep(1500);
+  await press('Enter'); await on('Menu'); await press('KeyS'); await press('KeyS'); await press('Enter'); await on('Select');
+  await press('Enter'); await p.waitForFunction(() => window.game.screen.stageOf === 1 && !window.game.screen.lock); await sleep(200); await press('Enter'); await on('Fight'); await sleep(1500);
   const frame = () => p.evaluate(() => window.game.screen.match.confirmed.frame);
   await press('Enter'); await sleep(100); const f = await frame(); await sleep(400); assert.equal(await frame(), f, 'paused');
   await press('KeyS'); await press('Enter'); await press('Escape'); await sleep(400);

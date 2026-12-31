@@ -115,6 +115,23 @@ type Rules struct {
 	ThrowTechWindow, ThrowTechRecovery, LandingTime uint16
 	ThrowTechPushback, Friction, AirHitVelocity     int32
 	AirHitKnockdown                                 uint16
+
+	// Formats says what depends on the number of players, which is the index. The fields above
+	// describe a duel; three or more fight a brawl, all at once.
+	Formats    [MaxPlayers + 1]Format
+	ComboLimit uint8 // brawl: hits in a row after which a fighter falls, out of reach
+	SafeFrames uint8 // brawl: frames without being hit after getting up, unless one attacks
+}
+
+// MaxPlayers is the most that can fight in one match.
+const MaxPlayers = 4
+
+// Format is what the number of players changes.
+type Format struct {
+	Left, Right            int32 // the walls
+	StartX                 [MaxPlayers]int32
+	RoundsToWin, MaxRounds uint8
+	RoundFrames            uint16
 }
 
 // Set is a complete, validated data set.
@@ -137,8 +154,12 @@ func (s *Set) CharacterID(id string) (uint8, bool) {
 //go:embed data/*.json
 var files embed.FS
 
-// characterFiles fixes the character order, which is the wire character ID.
-var characterFiles = [...]string{"data/ossa_vane.json", "data/brug_tallow.json"}
+// characterFiles fixes the character order, which is the wire character ID: append, never reorder.
+var characterFiles = [...]string{
+	"data/ossa_vane.json", "data/brug_tallow.json", "data/adrian_frost.json",
+	"data/lola_sable.json", "data/lucien_grave.json", "data/tess_volt.json",
+	"data/noor_vesper.json", "data/eden_ash.json",
+}
 
 // Data is the validated embedded data set. The JSON is a build-time constant, so invalid
 // data is a build defect: it stops the process at startup, before anything is served.
@@ -181,6 +202,19 @@ type jsonRules struct {
 	Friction          int32    `json:"friction"`
 	AirHitVelocity    int32    `json:"air_hit_velocity"`
 	AirHitKnockdown   int32    `json:"air_hit_knockdown"`
+	Brawl             struct {
+		Walls      [2]int32     `json:"walls"`
+		ComboLimit int32        `json:"combo_limit"`
+		SafeFrames int32        `json:"safe_frames"`
+		Sizes      []jsonFormat `json:"sizes"` // for three players, then for four
+	} `json:"brawl"`
+}
+
+type jsonFormat struct {
+	StartX      []int32 `json:"start_x"`
+	RoundsToWin int32   `json:"rounds_to_win"`
+	MaxRounds   int32   `json:"max_rounds"`
+	RoundFrames int32   `json:"round_frames"`
 }
 
 type jsonBox [4]int32
@@ -332,7 +366,9 @@ func compileRules(j *jsonRules) (Rules, error) {
 	c.in("friction", j.Friction, 1, maxSpeed)
 	c.in("air_hit_velocity", j.AirHitVelocity, 1, maxSpeed)
 	c.in("air_hit_knockdown", j.AirHitKnockdown, 1, maxDuration)
+	formats := compileFormats(&c, j)
 	return Rules{
+		Formats: formats, ComboLimit: uint8(j.Brawl.ComboLimit), SafeFrames: uint8(j.Brawl.SafeFrames),
 		ArenaWidth: j.ArenaWidth * Sub, StartX: [2]int32{j.StartX[0] * Sub, j.StartX[1] * Sub},
 		RoundsToWin: uint8(j.RoundsToWin), MaxRounds: uint8(j.MaxRounds), RoundFrames: uint16(j.RoundFrames),
 		IntroFrames: uint16(j.IntroFrames), RoundEndFrames: uint16(j.RoundEndFrames),
@@ -341,6 +377,38 @@ func compileRules(j *jsonRules) (Rules, error) {
 		ThrowTechPushback: j.ThrowTechPushback, Friction: j.Friction,
 		AirHitVelocity: j.AirHitVelocity, AirHitKnockdown: uint16(j.AirHitKnockdown),
 	}, c.err
+}
+
+func compileFormats(c *checker, j *jsonRules) (out [MaxPlayers + 1]Format) {
+	b := &j.Brawl
+	out[2] = Format{Right: j.ArenaWidth * Sub, StartX: [MaxPlayers]int32{j.StartX[0] * Sub, j.StartX[1] * Sub},
+		RoundsToWin: uint8(j.RoundsToWin), MaxRounds: uint8(j.MaxRounds), RoundFrames: uint16(j.RoundFrames)}
+	c.in("brawl.walls[0]", b.Walls[0], 0, j.ArenaWidth)
+	c.in("brawl.walls[1]", b.Walls[1], b.Walls[0]+200, j.ArenaWidth)
+	c.in("brawl.combo_limit", b.ComboLimit, 2, 100)
+	c.in("brawl.safe_frames", b.SafeFrames, 0, 200)
+	c.in("brawl.sizes", int32(len(b.Sizes)), MaxPlayers-2, MaxPlayers-2)
+	if c.err != nil {
+		return out
+	}
+	for i, f := range b.Sizes {
+		n := int32(i + 3)
+		c.in("brawl.start_x", int32(len(f.StartX)), n, n)
+		c.in("brawl.rounds_to_win", f.RoundsToWin, 1, 5)
+		c.in("brawl.max_rounds", f.MaxRounds, n*(f.RoundsToWin-1)+1, 20) // enough for somebody to win
+		c.in("brawl.round_frames", f.RoundFrames, 60, 60000)
+		if c.err != nil {
+			return out
+		}
+		o := Format{Left: b.Walls[0] * Sub, Right: b.Walls[1] * Sub,
+			RoundsToWin: uint8(f.RoundsToWin), MaxRounds: uint8(f.MaxRounds), RoundFrames: uint16(f.RoundFrames)}
+		for k, x := range f.StartX {
+			c.in("brawl.start_x", x, b.Walls[0], b.Walls[1])
+			o.StartX[k] = x * Sub
+		}
+		out[n] = o
+	}
+	return out
 }
 
 func compileBoxes(name string, in []jsonBox, need bool) (BoxSet, error) {

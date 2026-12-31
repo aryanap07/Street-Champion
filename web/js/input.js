@@ -1,6 +1,7 @@
 // Keyboard and gamepad. Presses are queued, so a tap shorter than a frame still counts, and a
 // repeated press is separated by an empty frame because the simulation starts moves on change.
 import { BTN, MOVE } from './sim.js';
+import { TOUCH_NAMES } from './touch.js';
 
 export const ACTIONS = ['left', 'right', 'up', 'down', 'lp', 'hp', 'lk', 'hk', 'throw', 'block'];
 export const ACTION_NAMES = {
@@ -28,32 +29,47 @@ export function keyLabel(code) {
   return LABELS[code] ?? (code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'PAD ').toUpperCase().replace(/[^A-Z0-9 .]/g, '').slice(0, 7) || '?');
 }
 
+// actionNames says how to do each action on the device in use.
+const PAD_NAMES = { lp: 'X', hp: 'Y', lk: 'A', hk: 'B', throw: 'L', block: 'R', left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN' };
+export function actionNames(input) {
+  if (input.device === 'touch') return TOUCH_NAMES;
+  return input.device === 'pad' ? PAD_NAMES : Object.fromEntries(ACTIONS.map((a) => [a, keyLabel(input.keys[a])]));
+}
+
 export class Input {
   constructor(keys = PRESETS.A) {
     this.keys = { ...keys };
     this.down = new Set();     // key codes
     this.held = new Set();     // actions, keyboard and pad together
     this.padHeld = new Set();
+    this.touchHeld = new Set();
+    this.device = 'keys';      // the one used last: keys, pad or touch
+    this.onDevice = () => {};
     this.padStart = false;
     this.queue = [];           // presses not yet sent
     this.sent = 0;             // last move sampled
     this.menu = [];            // menu events: up down left right ok back start, and escape,
                                // which is 'back' from the key that is never a fighting key
     this.capture = null;       // receives the next key code while keys are being set
+    this.typing = null;        // receives characters, and null for backspace, while a name is typed
     this.anyKey = () => {};
   }
 
   attach(target) {
     target.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const known = this.keyDown(e.code, e.repeat);
+      const known = this.keyDown(e.code, e.repeat, e.key);
       if (known) e.preventDefault();
     });
     target.addEventListener('keyup', (e) => this.keyUp(e.code));
     target.addEventListener('blur', () => this.releaseAll());
   }
 
-  keyDown(code, repeat = false) {
+  use(device) { if (device !== this.device) { this.device = device; this.onDevice(device); } }
+
+  keyDown(code, repeat = false, key = '') {
+    if (!repeat) this.use('keys');
+    if (this.typing) return this.#type(code, repeat, key);
     if (this.capture && !repeat) {
       if (code === 'Escape') { this.capture(null); return true; }
       if (RESERVED.has(code)) return false;
@@ -72,9 +88,21 @@ export class Input {
     return Boolean(action) || code.startsWith('Arrow') || code.endsWith('Enter') || code === 'Space' || code === 'Escape';
   }
 
+  // Letters are not fighting keys here. Enter is told apart from the gamepad's start.
+  #type(code, repeat, key) {
+    const letter = key.length === 1, arrow = code.startsWith('Arrow'), enter = code.endsWith('Enter');
+    if (!letter && !arrow && !enter && code !== 'Backspace' && code !== 'Escape') return false;
+    this.anyKey();
+    if (letter) this.typing(key);
+    else if (code === 'Backspace') this.typing(null);
+    else if (arrow) this.menu.push(code.slice(5).toLowerCase());
+    else if (!repeat) this.menu.push(enter ? 'enter' : 'escape');
+    return true;
+  }
+
   keyUp(code) { this.down.delete(code); this.#rebuild(); }
 
-  releaseAll() { this.down.clear(); this.padHeld.clear(); this.queue.length = 0; this.#rebuild(); }
+  releaseAll() { this.down.clear(); this.padHeld.clear(); this.touchHeld.clear(); this.queue.length = 0; this.#rebuild(); }
 
   #menuFor(action) {
     if (['left', 'right', 'up', 'down'].includes(action)) this.menu.push(action);
@@ -88,7 +116,7 @@ export class Input {
   }
 
   #rebuild() {
-    this.held = new Set(this.padHeld);
+    this.held = new Set([...this.padHeld, ...this.touchHeld]);
     for (const a of ACTIONS) if (this.down.has(this.keys[a])) this.held.add(a);
   }
 
@@ -106,13 +134,22 @@ export class Input {
       if (y > 0.5) now.add('down');
       start ||= Boolean(p.buttons[9]?.pressed);
     }
-    if (start && !this.padStart) { this.anyKey(); this.menu.push('start'); }
+    if (start && !this.padStart) { this.use('pad'); this.anyKey(); this.menu.push('start'); }
     this.padStart = start;
     const before = this.padHeld;
     this.padHeld = now;
     this.#rebuild();
-    for (const a of now) if (!before.has(a)) { this.anyKey(); this.#menuFor(a); this.#press(a); }
+    for (const a of now) if (!before.has(a)) { this.use('pad'); this.anyKey(); this.#menuFor(a); this.#press(a); }
   }
+
+  // touch takes the actions that fingers hold on the screen now; press queues a menu event.
+  touch(now) {
+    const before = this.touchHeld;
+    this.touchHeld = now;
+    this.#rebuild();
+    for (const a of now) if (!before.has(a)) { this.#menuFor(a); this.#press(a); }
+  }
+  press(k) { this.menu.push(k); }
 
   // sample returns the input for the next simulated frame.
   sample() {

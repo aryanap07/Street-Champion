@@ -35,8 +35,8 @@ test('a gamepad plays from the title to the fight, and its throw does not open t
     navigator.getGamepads = () => [window.pad];
   });
   const button = async (i) => { await p.evaluate((n) => { window.pad.buttons[n].pressed = true; }, i); await sleep(60); await p.evaluate((n) => { window.pad.buttons[n].pressed = false; }, i); await sleep(60); };
-  await on(p, 'Title'); await button(9); await on(p, 'Menu'); await button(13); await button(0); await on(p, 'Select');
-  await button(0); await sleep(900); await button(0); await on(p, 'Fight'); await sleep(1500);
+  await on(p, 'Title'); await button(9); await on(p, 'Menu'); await button(13); await button(13); await button(0); await on(p, 'Select');
+  await button(0); await p.waitForFunction(() => window.game.screen.stageOf === 1 && !window.game.screen.lock); await sleep(200); await button(0); await on(p, 'Fight'); await sleep(1500);
   const thrown = () => p.evaluate(() => window.game.screen.match.confirmed.p[0].prevMove === 5 || window.game.screen.match.confirmed.p[0].move === 5);
   await p.evaluate(() => { const s = window.game.screen; s.match.players[1] = () => ({ buttons: 0, move: 0 }); });
   await p.evaluate(() => { window.pad.buttons[4].pressed = true; }); await sleep(90);
@@ -71,10 +71,12 @@ test('a reload takes the seat back before pictures and sound are ready', async (
   const [p, q] = await Promise.all([open(), open()]);
   await on(p, 'Title'); await on(q, 'Title'); await show(p, 'Queue', 0); await show(q, 'Queue', 1); await on(p, 'Fight');
   await p.context().route('**/synth-worker.js', () => { /* never answered: sound that takes forever */ });
+  // The page is busy drawing afterwards, so asking it from outside would measure that as well.
+  await p.addInitScript(() => { const get = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data').get; Object.defineProperty(MessageEvent.prototype, 'data', { get() { const d = get.call(this); if (d instanceof ArrayBuffer && this.target instanceof WebSocket) window.seated ??= performance.now(); return d; } }); });
   await p.reload();
-  const t0 = Date.now();
   await p.waitForFunction(() => window.game?.session?.status === 'playing', null, { timeout: 20000, polling: 30 });
-  assert.ok(Date.now() - t0 < 2500, `seat taken after ${Date.now() - t0} ms`);
+  const seated = await p.evaluate(() => window.seated);
+  assert.ok(seated < 2500, `seat taken after ${seated} ms`);
   await on(p, 'Fight', 6000);
 });
 

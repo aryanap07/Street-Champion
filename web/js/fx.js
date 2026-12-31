@@ -1,57 +1,46 @@
 // Sparks, dust and flashes. All are pictures drawn at load, played for a few frames.
 import { FX } from './ui.js';
+import { ZOOM } from './art/rig.js';
 
-// star draws a jagged burst with n points; inner and outer radius in pixels.
-function star(size, layers) {
-  const w = size * 2 + 1, px = new Uint8Array(w * w);
-  for (const { n, r, q, color, turn = 0, skew = 1, hole = 0 } of layers) {
-    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-      const dx = (x - size) / skew, dy = y - size, d = Math.hypot(dx, dy), a = (Math.atan2(dy, dx) / (2 * Math.PI) + 1 + turn) * n;
-      const f = Math.abs((a % 1) * 2 - 1), k = Math.floor(a) % 2 ? 1 : 0.68;
-      if (d < q + (r * k - q) * (1 - f) ** 1.7 && d >= hole) px[y * w + x] = color;
+// burst is what a blow throws off for an instant: a small hot core and thin splinters of light of
+// uneven length. n splinters reach out to r and have left the core at from; the last colour cools at the tips.
+function burst(r, n, seed, colors, { core = 0, from = 0 } = {}) {
+  const w = r * 2 + 1, px = new Uint8Array(w * w), rnd = (i) => { const q = Math.sin(seed * 91.7 + i * 47.3) * 9871.3; return q - Math.floor(q); };
+  const dot = (x, y, c) => { const X = Math.round(r + x), Y = Math.round(r + y); if (X >= 0 && Y >= 0 && X < w && Y < w && (!px[Y * w + X] || px[Y * w + X] > c)) px[Y * w + X] = c; };
+  for (let i = 0; i < n; i++) {
+    const a = ((i + rnd(i) * 0.8) / n) * 2 * Math.PI, end = r * (0.45 + 0.55 * rnd(i + 50)), start = from * r * (0.8 + 0.4 * rnd(i + 90));
+    for (let d = start; d < end; d += 0.5) {
+      const q = (d - start) / (end - start), c = colors[Math.min(colors.length - 1, Math.floor(q * colors.length))], thick = (1 - q) * (core ? 1.6 : 0.9);
+      for (let o = -thick; o <= thick; o += 0.5) dot(Math.cos(a) * d - Math.sin(a) * o, Math.sin(a) * d + Math.cos(a) * o, c);
     }
   }
-  return { w, h: w, ox: size, oy: size, px };
+  for (let y = -core; y <= core; y++) for (let x = -core; x <= core; x++) if (x * x + y * y <= core * core) dot(x, y, x * x + y * y < core * core * 0.5 ? colors[0] : colors[1] ?? colors[0]);
+  return { w, h: w, ox: r, oy: r, px };
 }
-function ring(r, th, color, inner) {
-  const w = r * 2 + 3, px = new Uint8Array(w * w), c = r + 1;
-  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const d = Math.hypot(x - c, (y - c)); if (d <= r && d > r - th) px[y * w + x] = d > r - th * 0.5 ? color : inner; }
-  return { w, h: w, ox: c, oy: c, px };
-}
-function puff(r, colors, bite) {
-  const w = r * 2 + 3, px = new Uint8Array(w * w), c = r + 1;
+// puff is dust off the ground: a low cloud of specks that spreads and thins out.
+function puff(r, colors, thin) {
+  const w = r * 2 + 1, px = new Uint8Array(w * w);
   for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-    const d = Math.hypot(x - c, y - c) / r, e = Math.hypot(x - c - bite, y - c + bite) / r;
-    if (d <= 1 && (bite === 0 || e > 0.7)) px[y * w + x] = colors[Math.min(colors.length - 1, Math.floor((1 + (x - c - (y - c)) / r / -1.6) * colors.length * 0.5))];
+    const dx = (x - r) / r, dy = ((y - r) / r) * 1.5, d = dx * dx + dy * dy, q = Math.sin(x * 12.98 + y * 78.23 + r) * 43758.5, n = q - Math.floor(q);
+    if (d < 1 && n > thin + d * 0.45) px[y * w + x] = colors[Math.min(colors.length - 1, Math.floor((y / w + n * 0.4) * colors.length))];
   }
-  return { w, h: w, ox: c, oy: c, px };
+  return { w, h: w, ox: r, oy: r, px };
 }
 
-const light = [
-  star(10, [{ n: 6, r: 10, q: 4, color: 3 }, { n: 6, r: 7, q: 3, color: 1 }]),
-  star(17, [{ n: 8, r: 17, q: 5, color: 4 }, { n: 8, r: 14, q: 4, color: 2 }, { n: 8, r: 9, q: 3, color: 1 }]),
-  star(19, [{ n: 8, r: 19, q: 4, color: 4, hole: 5 }, { n: 8, r: 15, q: 4, color: 2, hole: 6 }]),
-  star(20, [{ n: 8, r: 20, q: 2, color: 5, hole: 12 }, { n: 8, r: 17, q: 2, color: 3, hole: 12 }]),
-];
-const heavy = [
-  star(16, [{ n: 5, r: 16, q: 8, color: 3 }, { n: 5, r: 12, q: 7, color: 1 }]),
-  star(30, [{ n: 10, r: 30, q: 9, color: 4 }, { n: 10, r: 25, q: 8, color: 2 }, { n: 10, r: 17, q: 7, color: 1 }]),
-  star(34, [{ n: 10, r: 34, q: 9, color: 5, turn: 0.02 }, { n: 10, r: 30, q: 9, color: 3, turn: 0.02 }, { n: 10, r: 23, q: 8, color: 2, turn: 0.02, hole: 7 }]),
-  star(36, [{ n: 10, r: 36, q: 6, color: 5, hole: 14, turn: 0.03 }, { n: 10, r: 31, q: 6, color: 3, hole: 15, turn: 0.03 }]),
-  star(37, [{ n: 10, r: 37, q: 3, color: 5, hole: 25, turn: 0.04 }]),
-];
-const guard = [ring(7, 4, 7, 6), ring(11, 4, 7, 1), ring(14, 3, 8, 6), ring(16, 2, 8, 7)];
-const dust = [puff(3, [11, 10, 9], 0), puff(5, [11, 10, 9], 0), puff(6, [11, 10, 9], 2), puff(6, [11, 10], 3), puff(5, [11], 3)];
+const light = [burst(8, 7, 1, [1, 2], { core: 3 }), burst(14, 9, 2, [1, 2, 3], { core: 2 }), burst(17, 9, 2, [2, 3, 4], { from: 0.45 }), burst(19, 9, 2, [3, 5], { from: 0.72 })];
+const heavy = [burst(13, 9, 3, [1, 2], { core: 5 }), burst(24, 13, 4, [1, 2, 3], { core: 4 }), burst(29, 13, 4, [1, 2, 4], { from: 0.35 }), burst(32, 13, 4, [2, 3, 5], { from: 0.58 }), burst(34, 13, 4, [3, 5], { from: 0.78 })];
+const guard = [burst(8, 6, 7, [1, 6], { core: 2 }), burst(12, 8, 8, [6, 7], { from: 0.4 }), burst(14, 8, 8, [7, 8], { from: 0.65 })];
+const dust = [puff(4, [9, 10], 0.1), puff(6, [9, 10], 0.25), puff(8, [10, 11], 0.4), puff(9, [10, 11], 0.6), puff(10, [11], 0.75)];
 
 const KINDS = {
   light: { frames: light, hold: 2 }, heavy: { frames: heavy, hold: 2 }, guard: { frames: guard, hold: 2 },
-  tech: { frames: [ring(8, 5, 2, 1), ring(16, 5, 3, 2), ring(23, 3, 4, 3), ring(28, 2, 5, 4)], hold: 2 }, dust: { frames: dust, hold: 3 },
+  tech: { frames: [burst(10, 9, 5, [1, 2], { core: 3 }), burst(18, 12, 6, [1, 2, 3], { from: 0.3 }), burst(24, 12, 6, [2, 3], { from: 0.55 }), burst(28, 12, 6, [3, 5], { from: 0.76 })], hold: 2 }, dust: { frames: dust, hold: 3 },
 };
 
 export class Effects {
   constructor() { this.list = []; this.chips = []; }
   add(kind, x, y, { vx = 0, vy = 0, flip = false } = {}) { this.list.push({ kind, x, y, vx, vy, flip, age: 0 }); }
-  // burst throws chips: drops of water off the pole, crumbs of wax off a forearm.
+  // burst throws chips: slivers of steel off the staff, sparks off an iron fist.
   burst(x, y, dir, n, colors, seed) {
     for (let i = 0; i < n; i++) {
       const a = ((seed * 7 + i * 37) % 100) / 100, b = ((seed * 13 + i * 61) % 100) / 100;
@@ -64,9 +53,9 @@ export class Effects {
     for (const c of this.chips) { c.age++; c.x += c.vx; c.y += c.vy; c.vy -= 0.24; if (c.y < 0) { c.y = 0; c.vy *= -0.3; c.vx *= 0.5; } }
     this.chips = this.chips.filter((c) => c.age < c.life);
   }
-  // draw uses arena coordinates: x from the left wall, y up from the ground.
+  // x is counted from the left wall and y up from the ground, both in units of the rules.
   draw(v, cam, ground) {
-    for (const c of this.chips) v.rect(c.x - cam, ground - c.y - c.size, c.size, c.size, c.color);
-    for (const e of this.list) { const k = KINDS[e.kind]; v.sprite(k.frames[Math.floor(e.age / k.hold)], e.x - cam, ground - e.y, 6, { flip: e.flip }); }
+    for (const c of this.chips) v.rect(c.x * ZOOM - cam, ground - c.y * ZOOM - c.size, c.size, c.size, c.color);
+    for (const e of this.list) { const k = KINDS[e.kind]; v.sprite(k.frames[Math.floor(e.age / k.hold)], e.x * ZOOM - cam, ground - e.y * ZOOM, 6, { flip: e.flip }); }
   }
 }

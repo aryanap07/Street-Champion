@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"streetchampion/internal/client"
+	"streetchampion/internal/proto"
+	"streetchampion/internal/sim"
 )
 
 // totals are the clients' side of a load test.
@@ -30,6 +32,9 @@ type totals struct {
 
 // load keeps o.rooms rooms busy and measures the server through its metrics endpoint.
 func load(ctx context.Context, o *options) error {
+	if o.players < 2 || o.players > sim.MaxPlayers {
+		return fmt.Errorf("-players must be 2 to %d", sim.MaxPlayers)
+	}
 	if _, err := scrape(ctx, o.metrics); err != nil {
 		return fmt.Errorf("the server's metrics are needed: %w", err)
 	}
@@ -38,7 +43,7 @@ func load(ctx context.Context, o *options) error {
 	var tot totals
 	tot.running.Store(true)
 	var wg sync.WaitGroup
-	n := 2 * o.rooms
+	n := o.players * o.rooms
 	for i := range n {
 		wg.Go(func() {
 			if sleep(clientCtx, o.ramp*time.Duration(i)/time.Duration(n)) {
@@ -97,7 +102,7 @@ func load(ctx context.Context, o *options) error {
 		}
 	}
 	fmt.Printf("clients: %d finished matches, %d frames simulated, %d compared, %d mismatches, %d gaps, %d resyncs, %d failures, longest gap between snapshots %v\n",
-		tot.matches.Load()/2, tot.frames.Load(), tot.compared.Load(), tot.mismatches.Load(), tot.gaps.Load(), tot.resyncs.Load(),
+		tot.matches.Load()/uint64(o.players), tot.frames.Load(), tot.compared.Load(), tot.mismatches.Load(), tot.gaps.Load(), tot.resyncs.Load(),
 		tot.failures.Load(), time.Duration(tot.maxStall.Load()).Round(time.Microsecond))
 	if tot.mismatches.Load() > 0 || tot.failures.Load() > 0 || diff("duel_desyncs_total") > 0 {
 		return fmt.Errorf("the load test saw errors, the last one: %v", tot.lastErr.Load())
@@ -111,6 +116,12 @@ func load(ctx context.Context, o *options) error {
 // worker plays match after match.
 func worker(ctx context.Context, o *options, i int, tot *totals) {
 	cfg := client.Config{URL: o.url, Origin: o.origin, Character: []string{"ossa_vane", "brug_tallow"}[i%2]}
+	if o.players > 2 { // they meet in a room of their own
+		cfg.Players = o.players
+		for k := i / o.players; len(cfg.Room) < proto.RoomSize; k /= len(proto.RoomAlphabet) {
+			cfg.Room += string(proto.RoomAlphabet[k%len(proto.RoomAlphabet)])
+		}
+	}
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	source := i / o.perSource
 	if o.xff {

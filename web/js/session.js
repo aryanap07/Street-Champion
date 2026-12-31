@@ -5,7 +5,7 @@
 // stepped a few frames ahead with this player's own pending inputs, repeating the opponent's last
 // one, as the server would. Speculation is thrown away every frame and never reported.
 import {
-  T, END, FULL, CLOSE, NOTICE, SOURCE_REAL, decodeServer, encodeInput, encodeReport, encodePing,
+  T, END, FULL, CLOSE, NOTICE, SOURCE_REAL, decodeServer, encodeInput, encodeReport, encodePing, encodeBegin,
 } from './proto.js';
 import { Clock } from './clock.js';
 import { SLOT, PHASE } from './sim.js';
@@ -13,7 +13,7 @@ import { SLOT, PHASE } from './sim.js';
 const HISTORY = 1024;        // frames of inputs and checksums kept, a power of two
 const REPORT_EVERY = 8;      // a report covers this many frames
 const GAP_PATIENCE = 30;     // frames to wait for a missing input before adopting a full state
-export const MAX_AHEAD = 7;  // most frames shown beyond the confirmed state
+export const MAX_AHEAD = 12; // most frames shown beyond the confirmed state: enough for a ping of 200 ms
 const FELT_DELAY = 2;        // frames between a press and the frame shown using it
 const RETRY_MS = 1000;
 const FIRST_RETRY_MS = 250;
@@ -21,9 +21,13 @@ export const GRACE_MS = 10000; // room.DefaultConfig().ReconnectGrace: absence t
 const GIVE_UP_MS = 32000;    // an abandoned room lives for 30 s
 const HANDSHAKE_MS = 8000;
 const MAX_EXTRA = 3;         // frames of lead beyond the input delay; the server accepts at most 4
-const STALL_MS = 4000;       // silence during a match after which the connection counts as dead
+const STALL_MS = 4000;       // silence after which the connection counts as dead
+const SEARCH_TRIES = 30;     // attempts in a row to take up a search again before giving up
 
 const KEY = 'streetchampion.session';
+
+// interrupted reports whether this tab was in a match when its page was closed.
+export function interrupted() { try { return sessionStorage.getItem(KEY) !== null; } catch { return false; } }
 
 // tokenStore keeps the session token for a page reload, in this tab only.
 export function tokenStore(storage) {
@@ -46,19 +50,24 @@ export class Session {
   #ws = null;
 
   // status: idle, connecting, queued, playing, lost, over, failed
-  constructor({ sim, url, store, sample, now = () => performance.now(), Socket = globalThis.WebSocket }) {
-    Object.assign(this, { sim, url, store, sample, now, Socket });
+  constructor({ sim, url, store, sample, name = '', room = '', now = () => performance.now(), Socket = globalThis.WebSocket }) {
+    Object.assign(this, { sim, url, store, sample, name, room, now, Socket });
     this.status = 'idle';
     this.failure = '';       // code of what went wrong, for the screen to word
     this.stats = { compared: 0, mismatches: 0, resyncs: 0, gaps: 0, predicted: 0, errors: 0, reattached: 0 };
     this.slot = 0;
     this.chars = [0, 0];
+    this.names = ['', ''];   // what the players call themselves, by slot
     this.seed = 0n;
     this.result = null;      // {reason, result, verified} once the match is over
-    this.peerLeftAt = null;
+    this.away = [];          // by slot, since when a rival has been away
+    this.lobby = null;       // who waits in the private room, as T.LOBBY tells it
     this.lostAt = null;
     this.have = false;
     this.playedOnce = false;
+    this.searching = false;  // waiting for a rival; a broken line is then mended by joining again
+    this.reached = false;    // the server took the connection, but has not answered yet
+    this.tries = 0;
   }
 
   join(character) { this.character = character; this.#connect(); }
@@ -79,6 +88,11 @@ export class Session {
     this.#drop(CLOSE.NORMAL, 'bye');
   }
 
+  // begin asks the server to start the match of the room this player hosts.
+  begin() { if (this.status === 'queued') this.#send(encodeBegin()); }
+  // peerLeftAt is since when somebody whom the fight waits for has been away. A brawl waits for nobody.
+  get peerLeftAt() { return this.chars.length === 2 ? this.away[1 - this.slot] ?? null : null; }
+
   #forget() { this.#token = null; this.store.clear(); }
 
   #drop(code, why) {
@@ -89,9 +103,10 @@ export class Session {
 
   #connect() {
     this.#drop(CLOSE.NORMAL, 'reconnecting');
-    this.status = this.#token ? 'lost' : 'connecting';
+    this.status = this.#token && !this.searching ? 'lost' : 'connecting';
     this.attemptAt = this.now();
     this.welcomed = false;
+    this.lobby = null;
     this.clock = null;
     this.hist = new Array(HISTORY).fill(null);
     this.mine = new Map();   // own inputs by frame, until confirmed
@@ -109,8 +124,9 @@ export class Session {
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
       if (ws !== this.#ws) return;
-      const hello = { type: 'hello', protocol_version: 1, data_hash: this.sim.dataHash };
-      if (this.#token) hello.token = this.#token; else hello.character = this.character;
+      this.reached = true;
+      const hello = { type: 'hello', protocol_version: 1, data_hash: this.sim.dataHash, name: this.name };
+      if (this.#token) hello.token = this.#token; else { hello.character = this.character; if (this.room) { hello.room = this.room; hello.lobby = true; } }
       ws.send(JSON.stringify(hello));
     };
     ws.onmessage = (e) => { if (ws === this.#ws) this.#message(e.data); };
@@ -129,6 +145,13 @@ export class Session {
     if (this.status === 'over' || this.status === 'failed') return;
     if (code === CLOSE.REPLACED) return this.#failed('replaced');
     if (code === CLOSE.GOING_AWAY) return this.#failed('shutting_down');
+    // The page was frozen, or the network changed. A server that cannot be reached at all is reported at once.
+    if (this.tries < (this.searching ? SEARCH_TRIES : this.reached && this.status === 'connecting' ? 3 : 0)) {
+      this.tries++;
+      this.status = 'connecting';
+      this.attemptAt = Math.max(this.attemptAt, this.now() - RETRY_MS + FIRST_RETRY_MS);
+      return;
+    }
     if (!this.#token || !(this.playedOnce || this.status === 'lost')) return this.#failed(this.welcomed ? 'dropped' : 'unreachable');
     if (this.status !== 'lost') this.lostAt = this.now();
     this.failure = code === CLOSE.PREDICTION ? 'slow' : 'dropped';
@@ -146,7 +169,7 @@ export class Session {
     } catch {
       // Never print the message: a handshake reply holds the token.
       this.stats.errors++;
-      if (!this.welcomed) this.#failed('bad_reply');
+      if (!this.welcomed && this.status !== 'lost' && !this.searching) this.#failed('bad_reply'); // else worth another try
       else { this.#drop(CLOSE.NORMAL, 'bad message'); this.#closed(0); }
       return;
     }
@@ -154,6 +177,9 @@ export class Session {
   }
 
   #handshake(m, now) {
+    // The token is tried first, because the match may have begun just as the line broke. If it had
+    // not, the server knows no such seat and the search starts anew.
+    if (m.type === 'error' && m.code === 'bad_token' && this.searching) { this.#token = null; return this.#connect(); }
     if (m.type === 'error') return this.#failed(String(m.code));
     if (m.type !== 'welcome' || !(m.tick_interval_ns > 0)) throw new Error('unexpected reply');
     this.#token = m.token;
@@ -161,12 +187,14 @@ export class Session {
     this.inputDelay = m.input_delay;
     this.clock = new Clock(m.tick_interval_ns / 1e6);
     this.startedAt = now;
-    if (this.status === 'connecting') this.status = 'queued';
+    this.tries = 0;
+    if (this.status === 'connecting') { this.status = 'queued'; this.searching = true; }
   }
 
   #handle(m, now) {
     switch (m.type) {
       case T.MATCH_START:
+        this.lobby = null; this.away = [];
         this.slot = m.slot; this.chars = m.chars; this.seed = m.seed; this.inputDelay = m.inputDelay;
         this.store.save(this.url, this.#token);
         if (!m.resumed && !this.synced) {
@@ -180,12 +208,15 @@ export class Session {
         return this.#advance();
       case T.FULL_STATE: return this.#fullState(m);
       case T.PONG: return this.clock.pong(now, this.startedAt + m.time / 1000, m.frame);
+      case T.NAMES: this.names = m.names; return;
       case T.ERROR: this.stats.errors++; return;
       case T.MATCH_END:
         this.end = m;
         return this.#finishIfDone();
       case T.NOTICE:
-        if (m.slot !== this.slot) this.peerLeftAt = m.code === NOTICE.PEER_LEFT ? now : null;
+        if (m.slot !== this.slot) this.away[m.slot] = m.code === NOTICE.PEER_LEFT ? now : null;
+        return;
+      case T.LOBBY: this.lobby = m;
     }
   }
 
@@ -193,6 +224,7 @@ export class Session {
     this.frame = frame;
     this.first = frame;
     this.have = this.synced = this.playedOnce = true;
+    this.searching = false;
     this.lostAt = null;
     this.status = 'playing';
     this.confirmed = this.sim.view(SLOT.CONFIRMED);
@@ -284,15 +316,16 @@ export class Session {
     if (this.status === 'over' || this.status === 'failed' || this.status === 'idle') return;
     if (this.status === 'lost' && now - this.lostAt > GIVE_UP_MS) return this.#failed('gone');
     if (this.#ws && !this.welcomed && now - this.attemptAt > HANDSHAKE_MS) {
+      this.reached = false;
       this.#drop(CLOSE.NORMAL, 'timeout');
       return this.#closed(0);
     }
-    if (this.#ws && this.status === 'playing' && now - this.heardAt > STALL_MS) {
+    if (this.#ws && (this.status === 'playing' || this.status === 'queued') && now - this.heardAt > STALL_MS) {
       this.#drop(CLOSE.NORMAL, 'stalled');
       return this.#closed(0);
     }
     if (!this.#ws) {
-      if (this.status === 'lost' && now - this.attemptAt > RETRY_MS) this.#connect();
+      if ((this.status === 'lost' || this.status === 'connecting') && now - this.attemptAt > RETRY_MS) this.#connect();
       return;
     }
     if (!this.welcomed) return;
@@ -338,20 +371,27 @@ export class Session {
     this.ahead = Math.max(0, ahead);
     if (ahead <= 0) return this.confirmed;
     const { sim, slot, lastApplied: last } = this;
-    let own = slot === 0 ? { buttons: last.b0, move: last.m0 } : { buttons: last.b1, move: last.m1 };
+    const b = `b${slot}`, k = `m${slot}`;
+    let own = { buttons: last[b], move: last[k] };
+    const brawl = this.chars.length > 2, held = []; // fighters of a brawl who seem to be knocked out
+    let shown = this.confirmed;
     sim.copy(SLOT.SHOWN, SLOT.CONFIRMED);
     for (let f = this.frame; f < this.frame + ahead; f++) {
       own = this.mine.get(f) ?? own;
-      const e = slot === 0
-        ? { b0: own.buttons, m0: own.move, b1: last.b1, m1: last.m1, forfeit: 0 }
-        : { b0: last.b0, m0: last.m0, b1: own.buttons, m1: own.move, forfeit: 0 };
-      // The end of a round is never guessed: a knockout must not be taken back.
+      const e = { ...last, [b]: own.buttons, [k]: own.move, forfeit: 0 };
+      // The end of a round is never guessed: a knockout must not be taken back. In a brawl the others
+      // fight on, and only the one whose knockout is not certain yet stands still.
       sim.copy(SLOT.SCRATCH, SLOT.SHOWN);
       sim.step(SLOT.SCRATCH, SLOT.SCRATCH, e);
       if (sim.phase(SLOT.SHOWN) === PHASE.FIGHT && sim.phase(SLOT.SCRATCH) !== PHASE.FIGHT) break;
       sim.copy(SLOT.SHOWN, SLOT.SCRATCH);
+      if (!brawl) continue;
+      const next = sim.view(SLOT.SHOWN);
+      next.p.forEach((p, i) => { if (p.health <= 0 && this.confirmed.p[i].health > 0) held[i] ??= shown.p[i]; });
+      shown = next;
     }
-    return sim.view(SLOT.SHOWN);
+    if (!brawl) return sim.view(SLOT.SHOWN);
+    return { ...shown, p: shown.p.map((p, i) => held[i] ?? p) };
   }
 
   get rtt() { return this.clock && this.clock.ready ? Math.max(0, this.clock.rtt.value) : null; }

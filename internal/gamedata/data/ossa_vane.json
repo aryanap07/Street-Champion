@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "id": "ossa_vane",
-  "name": "Ossa Vane",
-  "blurb": "Tide surveyor who fights with a folding sounding pole. Long reach, light frame.",
+  "name": "Vera Cross",
+  "blurb": "Last of her unit. Fights with a steel staff in three lengths. Long reach, light frame.",
   "health": 950,
   "walk_forward": 700,
   "walk_back": 560,

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Single-machine load test: server and load generator on separate CPU sets.
-# Usage: scripts/loadtest.sh [rooms] [seconds] [server CPUs] [generator CPUs]
+# Usage: scripts/loadtest.sh [rooms] [seconds] [server CPUs] [generator CPUs] [players per room]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-rooms=${1:-100} seconds=${2:-60} server_cpus=${3:-0,1} client_cpus=${4:-2,3}
+rooms=${1:-100} seconds=${2:-60} server_cpus=${3:-0,1} client_cpus=${4:-2,3} players=${5:-2}
 out=$(mktemp -d)
 go build -o bin/ ./cmd/...
 
@@ -16,7 +16,7 @@ until curl -fsS -o /dev/null http://127.0.0.1:19090/healthz; do sleep 0.1; done
 # Profile the middle of the measurement.
 (sleep 12; curl -fsS -o "$out/cpu.pprof" "http://127.0.0.1:19090/debug/pprof/profile?seconds=30") &
 status=0
-taskset -c "$client_cpus" ./bin/testclient -mode load -rooms "$rooms" -duration "${seconds}s" \
+taskset -c "$client_cpus" ./bin/testclient -mode load -rooms "$rooms" -players "$players" -duration "${seconds}s" \
   -url ws://127.0.0.1:18080/ws -metrics http://127.0.0.1:19090/metrics || status=$?
 echo "server RSS: $(awk '/VmHWM/ {print $2, $3}' /proc/$server/status) peak; CPU time: $(ps -o time= -p $server)"
 echo "top functions by own time:"

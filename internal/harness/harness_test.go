@@ -70,17 +70,20 @@ type player struct {
 	stats client.ImpairStats
 }
 
-// duel plays two clients against each other and returns them once both are done.
-func duel(t *testing.T, s *server, links [2]client.Link, cfgs [2]client.Config) (p [2]*player, r *room.Room) {
+// fight plays clients against each other and returns them once all are done. More than two meet in
+// a private room.
+func fight(t *testing.T, s *server, links []client.Link, cfgs []client.Config) (p []*player, r *room.Room) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	var wg sync.WaitGroup
-	for i := range 2 {
-		p[i] = &player{sums: map[uint32]uint64{}}
-		cfg := cfgs[i]
+	for i, cfg := range cfgs {
+		p = append(p, &player{sums: map[uint32]uint64{}})
+		if len(cfgs) > 2 {
+			cfg.Room, cfg.Players = "BCDF", len(cfgs)
+		}
 		cfg.URL = s.url
-		cfg.Character = [2]string{"ossa_vane", "brug_tallow"}[i]
+		cfg.Character = [2]string{"ossa_vane", "brug_tallow"}[i%2]
 		cfg.OnFrame = func(f uint32, sum uint64) { p[i].sums[f] = sum }
 		if links[i] != (client.Link{}) {
 			cfg.Wrap = func(ctx context.Context, tr client.Transport) client.Transport {
@@ -103,8 +106,8 @@ func duel(t *testing.T, s *server, links [2]client.Link, cfgs [2]client.Config) 
 	return p, r
 }
 
-// checkIdentical asserts that both clients and the server agree on each of the frames.
-func checkIdentical(t *testing.T, p [2]*player, r *room.Room, frames uint32) {
+// checkIdentical asserts that all clients and the server agree on each of the frames.
+func checkIdentical(t *testing.T, p []*player, r *room.Room, frames uint32) {
 	t.Helper()
 	for i := range p {
 		if p[i].err != nil {
@@ -119,14 +122,22 @@ func checkIdentical(t *testing.T, p [2]*player, r *room.Room, frames uint32) {
 	}
 	for f := range frames {
 		a, okA := p[0].sums[f]
-		b, okB := p[1].sums[f]
-		if !okA || !okB || a != b {
-			t.Fatalf("frame %d: checksums %x (%v) and %x (%v)", f, a, okA, b, okB)
+		for i := range p {
+			if b, okB := p[i].sums[f]; !okA || !okB || a != b {
+				t.Fatalf("frame %d: checksums %x (%v) and %x (%v) of player %d", f, a, okA, b, okB, i)
+			}
 		}
 	}
-	// The server matched every reported frame of both players against its own history.
+	// The server matched every reported frame of all players against its own history.
+	var all [sim.MaxPlayers]uint64
+	for i := range p {
+		all[i] = uint64(frames)
+	}
 	st := r.Stats()
-	if st.Desyncs != 0 || st.Verified != [2]uint64{uint64(frames), uint64(frames)} {
+	for end := time.Now().Add(2 * time.Second); st.Verified != all && time.Now().Before(end); st = r.Stats() {
+		time.Sleep(5 * time.Millisecond) // the last report may still be on its way through the server
+	}
+	if st.Desyncs != 0 || st.Verified != all {
 		t.Errorf("server verified %v of %d frames with %d desyncs", st.Verified, frames, st.Desyncs)
 	}
 	t.Logf("%d frames; predicted by the server: %v; skipped ticks: %d", frames, st.Predicted, st.Skipped)
@@ -147,14 +158,16 @@ func TestImpairedNetwork(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name   string
-		links  [2]client.Link
+		links  []client.Link
 		frames uint32 // 0: a whole match
 	}{
-		{"both 50ms", [2]client.Link{link(50*ms, 10*ms), link(50*ms, 10*ms)}, frames},
-		{"both 150ms", [2]client.Link{link(130*ms, 20*ms), link(130*ms, 20*ms)}, frames},
-		{"50ms against 150ms", [2]client.Link{link(50*ms, 10*ms), link(130*ms, 20*ms)}, frames},
-		{"each message 50 to 150ms", [2]client.Link{link(50*ms, 100*ms), link(50*ms, 100*ms)}, frames},
-		{"whole match", [2]client.Link{link(50*ms, 20*ms), link(100*ms, 20*ms)}, 0},
+		{"both 50ms", []client.Link{link(50*ms, 10*ms), link(50*ms, 10*ms)}, frames},
+		{"both 150ms", []client.Link{link(130*ms, 20*ms), link(130*ms, 20*ms)}, frames},
+		{"50ms against 150ms", []client.Link{link(50*ms, 10*ms), link(130*ms, 20*ms)}, frames},
+		{"each message 50 to 150ms", []client.Link{link(50*ms, 100*ms), link(50*ms, 100*ms)}, frames},
+		{"brawl of three", []client.Link{link(20*ms, 10*ms), link(50*ms, 10*ms), link(100*ms, 20*ms)}, frames},
+		{"brawl of four", []client.Link{link(20*ms, 10*ms), link(50*ms, 50*ms), link(100*ms, 20*ms), link(130*ms, 20*ms)}, frames},
+		{"whole match", []client.Link{link(50*ms, 20*ms), link(100*ms, 20*ms)}, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.frames == 0 && testing.Short() {
@@ -162,7 +175,11 @@ func TestImpairedNetwork(t *testing.T) {
 			}
 			t.Parallel()
 			s := startServer(t, nil)
-			p, r := duel(t, s, tt.links, [2]client.Config{{StopAfter: tt.frames}, {StopAfter: tt.frames}})
+			cfgs := make([]client.Config, len(tt.links))
+			for i := range cfgs {
+				cfgs[i].StopAfter = tt.frames
+			}
+			p, r := fight(t, s, tt.links, cfgs)
 			want := tt.frames
 			if want == 0 {
 				want = uint32(r.Stats().Frames)
@@ -186,7 +203,7 @@ func TestImpairedNetwork(t *testing.T) {
 func TestCleanNetwork(t *testing.T) {
 	t.Parallel()
 	s := startServer(t, nil)
-	p, r := duel(t, s, [2]client.Link{}, [2]client.Config{{StopAfter: 600}, {StopAfter: 600}})
+	p, r := fight(t, s, make([]client.Link, 2), []client.Config{{StopAfter: 600}, {StopAfter: 600}})
 	checkIdentical(t, p, r, 600)
 	for i, n := range r.Stats().Predicted {
 		if n > 60 {
@@ -204,7 +221,7 @@ func TestDesyncRecovery(t *testing.T) {
 			st.P[0].Health--
 		}
 	}
-	p, r := duel(t, s, [2]client.Link{}, [2]client.Config{{StopAfter: 600, Tamper: tamper}, {StopAfter: 600}})
+	p, r := fight(t, s, make([]client.Link, 2), []client.Config{{StopAfter: 600, Tamper: tamper}, {StopAfter: 600}})
 	if p[0].err != nil || p[1].err != nil {
 		t.Fatal(p[0].err, p[1].err)
 	}

@@ -7,12 +7,13 @@ import { readFileSync } from 'node:fs';
 import { WEB, newSim } from '../helpers.mjs';
 import { Video, W, H } from '../../js/gfx.js';
 import { loadPalettes } from '../../js/ui.js';
+import { ROSTER } from '../../js/sim.js';
 import { portrait } from '../../js/art/portraits.js';
 import { FightView } from '../../js/fight.js';
 import { LocalMatch } from '../../js/local.js';
 import { createBot } from '../../js/bot.js';
 
-const json = (n) => JSON.parse(readFileSync(`${WEB}data/${n}.json`)), data = { rules: json('rules'), characters: [json('ossa_vane'), json('brug_tallow')] };
+const json = (n) => JSON.parse(readFileSync(`${WEB}data/${n}.json`)), data = { rules: json('rules'), characters: ROSTER.map(json) };
 const lin = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.03928 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 
 export function meter() { // call it with each picture; .most is the worst count of flashes in a second
@@ -50,12 +51,12 @@ test('the flash meter counts flashes', () => {
 test('no fight flashes more than three times in a second', async () => {
   const sim = await newSim();
   let knockouts = 0;
-  for (const seed of [0, 2]) {
+  for (const seed of [0, 2, 6]) {
     let now = 0, q = seed * 77 + 5;
-    const rnd = () => (q = (q * 1103515245 + 12345) % 2147483648) / 2147483648, chars = [seed & 1, (seed >> 1) & 1], v = new Video(), look = meter();
+    const rnd = () => (q = (q * 1103515245 + 12345) % 2147483648) / 2147483648, chars = [seed % 8, (seed * 5 + 1) % 8], v = new Video(), look = meter();
     const match = new LocalMatch({ sim, chars, seed: BigInt(seed), players: [createBot(3, rnd), createBot(3, rnd)], now: () => now });
     loadPalettes(v);
-    const f = new FightView({ match, data, audio: { effect() {} }, options: { flash: true }, mode: 'practice', cards: chars.map((c) => portrait(c, 'set')) });
+    const f = new FightView({ match, data, audio: { effect() {} }, options: { flash: true }, mode: 'practice', cards: chars.map((c) => [portrait(c), portrait(c, 'fury')]) });
     f.loadPalette(v);
     for (let t = 0; t < 1900; t++) { now += 1000 / 60; f.update(match.view(now)); f.draw(v); look(v.present()); if (f.koAt === f.t) knockouts++; }
     assert.ok(look.most <= 3, `match ${seed}: ${look.most} flashes in a second`);

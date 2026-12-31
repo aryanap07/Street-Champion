@@ -20,7 +20,7 @@ import (
 
 // randomInputs evolves in: each player changes its input on roughly one frame in eight.
 func randomInputs(seed uint64, in FrameInputs) (FrameInputs, uint64) {
-	for i := range in.P {
+	for i := range in.P[:2] {
 		var v uint64
 		seed, v = nextRandom(seed)
 		if v&7 != 0 {
@@ -34,7 +34,7 @@ func randomInputs(seed uint64, in FrameInputs) (FrameInputs, uint64) {
 
 type scenario struct {
 	name  string
-	chars [2]uint8
+	chars []uint8
 	seed  uint64
 	n     int
 	input func(frame int, prev FrameInputs, seed uint64) (FrameInputs, uint64)
@@ -76,14 +76,24 @@ func scenarios() []scenario {
 		}
 		return in, seed
 	}
+	melee := func(f int, in FrameInputs, s uint64) (FrameInputs, uint64) {
+		in, s = brawlInputs(s, in)
+		in.Forfeit = 0
+		if f == 2500 || f == 9000 {
+			in.Forfeit = uint8(1 + f%3)
+		}
+		return in, s
+	}
 	return []scenario{
-		{"idle_timeout", [2]uint8{ossa, brug}, 1, 8000, func(_ int, in FrameInputs, s uint64) (FrameInputs, uint64) { return in, s }},
-		{"brawl_ossa_brug", [2]uint8{ossa, brug}, 2, 6000, brawl},
-		{"brawl_brug_ossa", [2]uint8{brug, ossa}, 3, 6000, brawl},
-		{"random_ossa_brug", [2]uint8{ossa, brug}, 4, 12000, random},
-		{"random_mirror", [2]uint8{brug, brug}, 5, 12000, random},
-		{"throws", [2]uint8{brug, ossa}, 7, 4000, throws},
-		{"forfeit", [2]uint8{ossa, ossa}, 6, 3000, forfeits},
+		{"idle_timeout", []uint8{ossa, brug}, 1, 8000, func(_ int, in FrameInputs, s uint64) (FrameInputs, uint64) { return in, s }},
+		{"brawl_ossa_brug", []uint8{ossa, brug}, 2, 6000, brawl},
+		{"brawl_brug_ossa", []uint8{brug, ossa}, 3, 6000, brawl},
+		{"random_ossa_brug", []uint8{ossa, brug}, 4, 12000, random},
+		{"random_mirror", []uint8{brug, brug}, 5, 12000, random},
+		{"throws", []uint8{brug, ossa}, 7, 4000, throws},
+		{"forfeit", []uint8{ossa, ossa}, 6, 3000, forfeits},
+		{"three", []uint8{ossa, brug, ossa}, 8, 20000, melee},
+		{"four", []uint8{brug, ossa, ossa, brug}, 9, 20000, melee},
 	}
 }
 

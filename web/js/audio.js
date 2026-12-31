@@ -16,7 +16,7 @@ export class Audio {
   // load renders everything and reports progress. It never fails: without a worker or without
   // audio support the game is silent.
   load(progress) {
-    const jobs = [...Object.keys(EFFECTS).map((name) => ({ kind: 'effect', name })), ...['title', 'select', 'quay', 'tallow', 'versus', 'win', 'lose'].map((name) => ({ kind: 'song', name }))];
+    const jobs = [...Object.keys(EFFECTS).map((name) => ({ kind: 'effect', name })), ...['title', 'select', 'quay', 'tallow', 'midnight', 'versus', 'win', 'lose'].map((name) => ({ kind: 'song', name }))];
     this.total = jobs.length;
     return new Promise((done) => {
       let left = jobs.length, worker;
@@ -33,7 +33,7 @@ export class Audio {
   }
   // unlock is called on every key press; the first one creates the context.
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
     const Ctx = globalThis.AudioContext;
     if (!Ctx) return;
     try { this.ctx = new Ctx(); } catch { return; } // no device: silent, and tried again at the next key

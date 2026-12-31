@@ -21,7 +21,7 @@ const (
 // fight returns a state at the first fight frame with the fighters gap pixels apart.
 func fight(t testing.TB, c0, c1 uint8, gap int32) State {
 	t.Helper()
-	s, err := NewMatch(1, [2]uint8{c0, c1})
+	s, err := NewMatch(1, []uint8{c0, c1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func fight(t testing.TB, c0, c1 uint8, gap int32) State {
 	return s
 }
 
-func both(a, b Input) FrameInputs     { return FrameInputs{P: [2]Input{a, b}} }
+func both(a, b Input) FrameInputs     { return FrameInputs{P: [MaxPlayers]Input{a, b}} }
 func press(m uint8) Input             { return Input{Move: m} }
 func hold(b uint8) Input              { return Input{Buttons: b} }
 func moveOf(c, m uint8) gamedata.Move { return gamedata.Data.Characters[c].Moves[m] }
@@ -525,7 +525,7 @@ func TestRoundEnd(t *testing.T) {
 			if s.Phase != PhaseRoundEnd || s.RoundResult != tt.result {
 				t.Fatalf("phase %d result %d, want result %d", s.Phase, s.RoundResult, tt.result)
 			}
-			for i := range s.P {
+			for i := range s.P[:s.N] {
 				want := tt.result >> i & 1
 				if tt.result == ResultDraw {
 					want = 0 // a drawn round is played again
@@ -538,7 +538,7 @@ func TestRoundEnd(t *testing.T) {
 			if n != int(r.RoundEndFrames) || s.Phase != PhaseIntro || s.Round != 2 {
 				t.Errorf("after %d frames: phase %d round %d", n, s.Phase, s.Round)
 			}
-			for i := range s.P {
+			for i := range s.P[:s.N] {
 				if s.P[i].Health != gamedata.Data.Characters[ossa].Health || s.P[i].X != r.StartX[i] {
 					t.Errorf("player %d not reset: %+v", i, s.P[i])
 				}
@@ -546,7 +546,7 @@ func TestRoundEnd(t *testing.T) {
 		})
 	}
 	t.Run("full timer", func(t *testing.T) {
-		s, _ := NewMatch(1, [2]uint8{ossa, brug})
+		s, _ := NewMatch(1, []uint8{ossa, brug})
 		s, n := framesUntil(t, s, 10000, FrameInputs{}, func(s *State) bool { return s.Phase == PhaseRoundEnd })
 		if n != int(r.IntroFrames)+int(r.RoundFrames) || s.RoundResult != ResultDraw {
 			t.Errorf("round ended after %d frames with result %d", n, s.RoundResult)
@@ -571,7 +571,7 @@ func TestMatchEnd(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := NewMatch(1, [2]uint8{ossa, brug})
+			s, _ := NewMatch(1, []uint8{ossa, brug})
 			for i, f := range tt.forfeits {
 				if s.Phase != PhaseIntro || int(s.Round) != i+1 {
 					t.Fatalf("round %d: phase %d, round %d", i+1, s.Phase, s.Round)
@@ -582,7 +582,7 @@ func TestMatchEnd(t *testing.T) {
 			if s.Phase != PhaseMatchEnd || s.MatchResult != tt.want {
 				t.Fatalf("phase %d result %d, want result %d", s.Phase, s.MatchResult, tt.want)
 			}
-			after := Step(s, FrameInputs{P: [2]Input{press(lp), hold(BtnLeft)}, Forfeit: 1})
+			after := Step(s, FrameInputs{P: [MaxPlayers]Input{press(lp), hold(BtnLeft)}, Forfeit: 1})
 			s.Frame++
 			if after != s {
 				t.Error("a finished match changed")
@@ -592,7 +592,7 @@ func TestMatchEnd(t *testing.T) {
 }
 
 func TestIntroIgnoresInputs(t *testing.T) {
-	s, _ := NewMatch(1, [2]uint8{ossa, brug})
+	s, _ := NewMatch(1, []uint8{ossa, brug})
 	x := s.P[0].X
 	s = steps(s, int(gamedata.Data.Rules.IntroFrames), both(Input{BtnRight, lp}, Input{}))
 	if s.Phase != PhaseFight || s.P[0].X != x {
@@ -612,7 +612,7 @@ func TestInvalidInputsAreHarmless(t *testing.T) {
 	if (Input{Buttons: BtnMask, Move: throw}).Valid() == false || (Input{Move: gamedata.MoveCount}).Valid() || (Input{Buttons: BtnMask + 1}).Valid() {
 		t.Error("Valid is wrong")
 	}
-	if _, err := NewMatch(1, [2]uint8{0, 99}); err == nil {
+	if _, err := NewMatch(1, []uint8{0, 99}); err == nil {
 		t.Error("unknown character accepted")
 	}
 }
@@ -621,7 +621,7 @@ func TestInvalidInputsAreHarmless(t *testing.T) {
 func TestNoSideBias(t *testing.T) {
 	mirror := func(s State) State {
 		s.P[0], s.P[1] = s.P[1], s.P[0]
-		for i := range s.P {
+		for i := range s.P[:s.N] {
 			p := &s.P[i]
 			p.X = gamedata.Data.Rules.ArenaWidth - p.X
 			p.VX, p.Facing = -p.VX, -p.Facing
@@ -638,7 +638,7 @@ func TestNoSideBias(t *testing.T) {
 		}
 		return Input{b, in.Move}
 	}
-	a, _ := NewMatch(5, [2]uint8{ossa, ossa})
+	a, _ := NewMatch(5, []uint8{ossa, ossa})
 	b := mirror(a)
 	seed := uint64(77)
 	for f := range 6000 {

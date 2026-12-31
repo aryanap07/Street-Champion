@@ -82,7 +82,6 @@ function rings(ch) {
   if (!parsed.has(ch)) parsed.set(ch, BIG[ch].map((r) => r.split(' ').map((p) => p.split(',').map(Number))));
   return parsed.get(ch);
 }
-export const hasBig = (ch) => ch === ' ' || ch in BIG;
 
 // caption rasterises BIG text to a sprite. shade(u, x, y) picks the face colour index at height
 // u (0 top .. 1 bottom); edge is the outline colour and drop the colour of the extruded side.
@@ -116,10 +115,9 @@ export function caption(str, { height = 28, stretch = 1, slant = 0, gap = 1.6, s
       px[y * w + x] = lit ? light : shade((y - pad) / height, x, y);
       continue;
     }
-    let near = false;
-    for (let d = 0; d <= depth && !near; d++) {
+    for (let d = 0, near = false; d <= depth && !near; d++) {
       const X = x - d, Y = y - d;
-      if (d && at(X, Y)) { px[y * w + x] = drop; near = true; break; }
+      if (d && at(X, Y)) { px[y * w + x] = drop; break; }
       near = at(X - 1, Y) || at(X + 1, Y) || at(X, Y - 1) || at(X, Y + 1) || at(X - 1, Y - 1) || at(X + 1, Y + 1) || at(X + 1, Y - 1) || at(X - 1, Y + 1);
       if (near) px[y * w + x] = edge;
     }

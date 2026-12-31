@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "id": "lucien_grave",
+  "name": "Lucien Grave",
+  "blurb": "Doctor of Saint Grave's. Never raises his voice, only one hand, and that very quickly.",
+  "health": 1050,
+  "walk_forward": 640,
+  "walk_back": 520,
+  "jump_velocity": 2250,
+  "jump_drift": 840,
+  "gravity": 122,
+  "push_half_width": 16,
+  "push_height": 57,
+  "stand_hurt": [[-16, 0, 32, 90]],
+  "crouch_hurt": [[-18, 0, 36, 60]],
+  "air_hurt": [[-16, 8, 32, 80]],
+  "down_hurt": [[-32, 0, 64, 18]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 4,
+      "active": 3,
+      "recovery": 10,
+      "damage": 54,
+      "damage_spread": 0,
+      "hitstun": 15,
+      "blockstun": 10,
+      "knockback_hit": 450,
+      "knockback_block": 1050,
+      "cancel": {
+        "from": 4,
+        "to": 10,
+        "on": "contact",
+        "into": ["heavy_punch", "heavy_kick"]
+      },
+      "frames": [
+        {"from": 0, "to": 3, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 4, "to": 6, "hurt": [[-16, 0, 32, 90], [16, 60, 24, 12]], "hit": [[15, 60, 35, 12]]},
+        {"from": 7, "to": 16, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 8,
+      "active": 5,
+      "recovery": 24,
+      "damage": 124,
+      "damage_spread": 0,
+      "hitstun": 27,
+      "blockstun": 16,
+      "knockback_hit": 1600,
+      "knockback_block": 1700,
+      "frames": [
+        {"from": 0, "to": 7, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 8, "to": 12, "hurt": [[-16, 0, 32, 90], [16, 44, 20, 40]], "hit": [[14, 38, 31, 54]]},
+        {"from": 13, "to": 36, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 6,
+      "active": 3,
+      "recovery": 11,
+      "damage": 58,
+      "damage_spread": 0,
+      "hitstun": 16,
+      "blockstun": 12,
+      "knockback_hit": 850,
+      "knockback_block": 1050,
+      "frames": [
+        {"from": 0, "to": 5, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 6, "to": 8, "hurt": [[-16, 0, 32, 90], [16, 0, 28, 14]], "hit": [[15, 0, 40, 14]]},
+        {"from": 9, "to": 19, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 11,
+      "active": 5,
+      "recovery": 21,
+      "damage": 138,
+      "damage_spread": 0,
+      "hitstun": 25,
+      "blockstun": 17,
+      "knockback_hit": 1850,
+      "knockback_block": 1950,
+      "frames": [
+        {"from": 0, "to": 10, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 11, "to": 15, "hurt": [[-16, 0, 32, 90], [16, 30, 34, 20]], "hit": [[14, 30, 49, 22]]},
+        {"from": 16, "to": 36, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 3,
+      "recovery": 23,
+      "damage": 140,
+      "damage_spread": 0,
+      "hitstun": 42,
+      "blockstun": 0,
+      "knockback_hit": 1800,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-16, 0, 32, 90]]},
+        {"from": 3, "to": 5, "hurt": [[-16, 0, 32, 90]], "hit": [[12, 20, 26, 42]]},
+        {"from": 6, "to": 28, "hurt": [[-16, 0, 32, 90]]}
+      ]
+    }
+  ]
+}

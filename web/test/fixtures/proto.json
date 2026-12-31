@@ -1,6 +1,11 @@
 {
  "client": [
   {
+   "name": "begin",
+   "hex": "0104",
+   "want": {}
+  },
+  {
    "name": "input",
    "hex": "0101711101001804",
    "want": {
@@ -244,6 +249,623 @@
     "code": 1,
     "slot": 1,
     "type": 135
+   }
+  },
+  {
+   "name": "names",
+   "hex": "01880c414e412d32204f274e45494c00",
+   "want": {
+    "names": [
+     "ANA-2 O'NEIL",
+     ""
+    ],
+    "type": 136
+   }
+  },
+  {
+   "name": "snapshot3",
+   "hex": "018209000000b4f603911c1f38d40811051100020424071105110002040906110511000204120511051100020424041100110002000903110011000200120211001100020024010205020102020900",
+   "want": {
+    "checksum": "d4381f1c9103f6b4",
+    "count": 8,
+    "frame": 9,
+    "history": [
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 7,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "source": [
+       0,
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 6,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "source": [
+       1,
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 5,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "source": [
+       2,
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 4,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "source": [
+       0,
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 3,
+      "m0": 0,
+      "m1": 0,
+      "m2": 0,
+      "source": [
+       1,
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 2,
+      "m0": 0,
+      "m1": 0,
+      "m2": 0,
+      "source": [
+       2,
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "forfeit": 1,
+      "m0": 0,
+      "m1": 0,
+      "m2": 0,
+      "source": [
+       0,
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 2,
+      "b1": 2,
+      "b2": 2,
+      "forfeit": 0,
+      "m0": 5,
+      "m1": 1,
+      "m2": 2,
+      "source": [
+       1,
+       2,
+       0
+      ]
+     }
+    ],
+    "type": 130
+   }
+  },
+  {
+   "name": "matchStart3",
+   "hex": "0181000205024d00000000000000000000002a50fe0003090000000000000004",
+   "want": {
+    "chars": [
+     5,
+     2,
+     4
+    ],
+    "frame": 0,
+    "inputDelay": 3,
+    "resumed": false,
+    "roomID": "0900000000000000",
+    "seed": "000000000000004d",
+    "slot": 2,
+    "tickNanos": 16666666,
+    "type": 129
+   }
+  },
+  {
+   "name": "fullState3",
+   "hex": "018300b4f603911c1f38d449d17df7b1b4996af401000060130000010100007acf010000000000000000000000000098030000100000000501060401000404020000310200000000000000000000000000b401000000000f000201090000000404020000120200000000004605000000000000ce0200000000130004010700000003030200000000020000010100",
+   "want": {
+    "checksum": "d4381f1c9103f6b4",
+    "reason": 0,
+    "state": {
+     "frame": 500,
+     "matchResult": 0,
+     "p": [
+      {
+       "action": 6,
+       "actionFrame": 16,
+       "bufMove": 4,
+       "bufTimer": 2,
+       "char": 5,
+       "contact": 1,
+       "crouching": 0,
+       "facing": 1,
+       "health": 920,
+       "hits": 0,
+       "move": 4,
+       "other": 0,
+       "prevMove": 4,
+       "safe": 0,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 118650,
+       "y": 0
+      },
+      {
+       "action": 9,
+       "actionFrame": 0,
+       "bufMove": 4,
+       "bufTimer": 2,
+       "char": 2,
+       "contact": 0,
+       "crouching": 0,
+       "facing": 1,
+       "health": 436,
+       "hits": 0,
+       "move": 0,
+       "other": 2,
+       "prevMove": 4,
+       "safe": 0,
+       "stun": 15,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 143616,
+       "y": 0
+      },
+      {
+       "action": 7,
+       "actionFrame": 0,
+       "bufMove": 3,
+       "bufTimer": 2,
+       "char": 4,
+       "contact": 0,
+       "crouching": 0,
+       "facing": 1,
+       "health": 718,
+       "hits": 1,
+       "move": 0,
+       "other": 1,
+       "prevMove": 3,
+       "safe": 0,
+       "stun": 19,
+       "vx": 1350,
+       "vy": 0,
+       "wins": 0,
+       "x": 135680,
+       "y": 0
+      }
+     ],
+     "phase": 1,
+     "phaseTimer": 0,
+     "round": 1,
+     "roundResult": 0,
+     "roundTimer": 4960
+    },
+    "type": 131
+   }
+  },
+  {
+   "name": "names3",
+   "hex": "018803414e410003422d33",
+   "want": {
+    "names": [
+     "ANA",
+     "",
+     "B-3"
+    ],
+    "type": 136
+   }
+  },
+  {
+   "name": "matchEnd3",
+   "hex": "018600043c000000b4f603911c1f38d4",
+   "want": {
+    "checksum": "d4381f1c9103f6b4",
+    "frame": 60,
+    "reason": 0,
+    "result": 4,
+    "type": 134
+   }
+  },
+  {
+   "name": "lobby3",
+   "hex": "0189020104020503414e4102000403422d33",
+   "want": {
+    "fighting": 2,
+    "members": [
+     {
+      "char": 5,
+      "name": "ANA"
+     },
+     {
+      "char": 2,
+      "name": ""
+     },
+     {
+      "char": 4,
+      "name": "B-3"
+     }
+    ],
+    "seconds": 4,
+    "starting": true,
+    "type": 137,
+    "you": 2
+   }
+  },
+  {
+   "name": "snapshot4",
+   "hex": "018209000000da469afd8f98823d081105110002040100240f1105110002040100490e1105110002040100920d1105110002040100240c1100110002000100490b1100110002000100920a110011000200010024090205020102021b014908",
+   "want": {
+    "checksum": "3d82988ffd9a46da",
+    "count": 8,
+    "frame": 9,
+    "history": [
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 15,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "m3": 0,
+      "source": [
+       0,
+       1,
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 14,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "m3": 0,
+      "source": [
+       1,
+       2,
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 13,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "m3": 0,
+      "source": [
+       2,
+       0,
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 12,
+      "m0": 5,
+      "m1": 0,
+      "m2": 4,
+      "m3": 0,
+      "source": [
+       0,
+       1,
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 11,
+      "m0": 0,
+      "m1": 0,
+      "m2": 0,
+      "m3": 0,
+      "source": [
+       1,
+       2,
+       0,
+       1
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 10,
+      "m0": 0,
+      "m1": 0,
+      "m2": 0,
+      "m3": 0,
+      "source": [
+       2,
+       0,
+       1,
+       2
+      ]
+     },
+     {
+      "b0": 17,
+      "b1": 17,
+      "b2": 2,
+      "b3": 1,
+      "forfeit": 9,
+      "m0": 0,
+      "m1": 0,
+      "m2": 0,
+      "m3": 0,
+      "source": [
+       0,
+       1,
+       2,
+       0
+      ]
+     },
+     {
+      "b0": 2,
+      "b1": 2,
+      "b2": 2,
+      "b3": 27,
+      "forfeit": 8,
+      "m0": 5,
+      "m1": 1,
+      "m2": 2,
+      "m3": 1,
+      "source": [
+       1,
+       2,
+       0,
+       1
+      ]
+     }
+    ],
+    "type": 130
+   }
+  },
+  {
+   "name": "matchStart4",
+   "hex": "0181000305024d00000000000000000000002a50fe000309000000000000000403",
+   "want": {
+    "chars": [
+     5,
+     2,
+     4,
+     3
+    ],
+    "frame": 0,
+    "inputDelay": 3,
+    "resumed": false,
+    "roomID": "0900000000000000",
+    "seed": "000000000000004d",
+    "slot": 3,
+    "tickNanos": 16666666,
+    "type": 129
+   }
+  },
+  {
+   "name": "fullState4",
+   "hex": "018300da469afd8f98823d5e4dc8766b2ed108f401000060130000010100000032020000000000000000000000000098030000100000000501060400000404020062f00000000000000000000000000000f60100000200000002ff060400000400000054b10100000000000000000000000000b6030000020000000401060300000300000064410100000000000000000000000000560300000e00000003ff0602000001010200000000030000000000010000",
+   "want": {
+    "checksum": "3d82988ffd9a46da",
+    "reason": 0,
+    "state": {
+     "frame": 500,
+     "matchResult": 0,
+     "p": [
+      {
+       "action": 6,
+       "actionFrame": 16,
+       "bufMove": 4,
+       "bufTimer": 2,
+       "char": 5,
+       "contact": 0,
+       "crouching": 0,
+       "facing": 1,
+       "health": 920,
+       "hits": 0,
+       "move": 4,
+       "other": 0,
+       "prevMove": 4,
+       "safe": 0,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 143872,
+       "y": 0
+      },
+      {
+       "action": 6,
+       "actionFrame": 2,
+       "bufMove": 0,
+       "bufTimer": 0,
+       "char": 2,
+       "contact": 0,
+       "crouching": 0,
+       "facing": -1,
+       "health": 502,
+       "hits": 0,
+       "move": 4,
+       "other": 3,
+       "prevMove": 4,
+       "safe": 0,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 61538,
+       "y": 0
+      },
+      {
+       "action": 6,
+       "actionFrame": 2,
+       "bufMove": 0,
+       "bufTimer": 0,
+       "char": 4,
+       "contact": 0,
+       "crouching": 0,
+       "facing": 1,
+       "health": 950,
+       "hits": 0,
+       "move": 3,
+       "other": 0,
+       "prevMove": 3,
+       "safe": 0,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 110932,
+       "y": 0
+      },
+      {
+       "action": 6,
+       "actionFrame": 14,
+       "bufMove": 1,
+       "bufTimer": 2,
+       "char": 3,
+       "contact": 0,
+       "crouching": 0,
+       "facing": -1,
+       "health": 854,
+       "hits": 0,
+       "move": 2,
+       "other": 1,
+       "prevMove": 1,
+       "safe": 0,
+       "stun": 0,
+       "vx": 0,
+       "vy": 0,
+       "wins": 0,
+       "x": 82276,
+       "y": 0
+      }
+     ],
+     "phase": 1,
+     "phaseTimer": 0,
+     "round": 1,
+     "roundResult": 0,
+     "roundTimer": 4960
+    },
+    "type": 131
+   }
+  },
+  {
+   "name": "names4",
+   "hex": "018803414e410003422d3304434c454f",
+   "want": {
+    "names": [
+     "ANA",
+     "",
+     "B-3",
+     "CLEO"
+    ],
+    "type": 136
+   }
+  },
+  {
+   "name": "matchEnd4",
+   "hex": "018600083c000000da469afd8f98823d",
+   "want": {
+    "checksum": "3d82988ffd9a46da",
+    "frame": 60,
+    "reason": 0,
+    "result": 8,
+    "type": 134
+   }
+  },
+  {
+   "name": "lobby4",
+   "hex": "0189030004020503414e4102000403422d330304434c454f",
+   "want": {
+    "fighting": 2,
+    "members": [
+     {
+      "char": 5,
+      "name": "ANA"
+     },
+     {
+      "char": 2,
+      "name": ""
+     },
+     {
+      "char": 4,
+      "name": "B-3"
+     },
+     {
+      "char": 3,
+      "name": "CLEO"
+     }
+    ],
+    "seconds": 4,
+    "starting": false,
+    "type": 137,
+    "you": 3
    }
   }
  ]

@@ -1,0 +1,28 @@
+# The game on a server of its own, with HTTPS. scripts/host.sh sets everything up.
+x-common: &common
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } } # or the disk fills up in time
+
+services:
+  game:
+    <<: *common
+    build: .
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8080:8080"] # for Caddy alone
+    environment:
+      DUEL_ALLOWED_ORIGINS: https://${SITE:?run scripts/host.sh with the address of your site}
+
+  # Caddy gets the certificate by itself, and renews it. It uses the network of the server directly:
+  # behind Docker's own proxy all visitors could look like one, who soon has too many connections.
+  web:
+    <<: *common
+    image: caddy:2
+    command: caddy reverse-proxy --from ${SITE} --to 127.0.0.1:8080
+    network_mode: host
+    volumes: ["certificates:/data"]
+    depends_on: [game]
+
+volumes:
+  certificates:

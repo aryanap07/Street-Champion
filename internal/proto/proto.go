@@ -20,13 +20,12 @@ const (
 	History = 8
 	// MaxErrorText is the longest error text in bytes.
 	MaxErrorText = 200
+	// MaxName is the longest player name in bytes.
+	MaxName = 12
 
-	headerSize = 2
-	entrySize  = 5
-	// SnapshotSize is the fixed size of a snapshot message.
-	SnapshotSize = headerSize + 4 + 8 + 1 + History*entrySize
-	// FullStateSize is the fixed size of a full-state message.
-	FullStateSize = headerSize + 1 + 8 + sim.EncodedSize
+	headerSize       = 2
+	snapshotHeadSize = headerSize + 4 + 8 + 1
+	stateHeadSize    = headerSize + 1 + 8
 
 	inputSize      = headerSize + 6
 	reportMinSize  = headerSize + 5
@@ -36,6 +35,7 @@ const (
 	errorMinSize   = headerSize + 3
 	matchEndSize   = headerSize + 14
 	noticeSize     = headerSize + 2
+	lobbyMinSize   = headerSize + 4
 )
 
 // Message types. The high bit marks messages from the server.
@@ -43,6 +43,7 @@ const (
 	TypeInput          uint8 = 0x01
 	TypeChecksumReport uint8 = 0x02
 	TypePing           uint8 = 0x03
+	TypeBegin          uint8 = 0x04 // the host of a lobby starts the match
 
 	TypeMatchStart uint8 = 0x81
 	TypeSnapshot   uint8 = 0x82
@@ -51,6 +52,8 @@ const (
 	TypeError      uint8 = 0x85
 	TypeMatchEnd   uint8 = 0x86
 	TypeNotice     uint8 = 0x87
+	TypeNames      uint8 = 0x88
+	TypeLobby      uint8 = 0x89
 )
 
 // Where an applied input came from.
@@ -114,6 +117,31 @@ func CodeFor(err error) uint16 {
 		return CodeUnknownMove
 	}
 	return CodeMalformed
+}
+
+// entrySize is the size of one frame's applied inputs. A duel packs sources and forfeits into one
+// byte; the number of players therefore shows in the length of a message.
+func entrySize(players int) int {
+	if players > 2 {
+		return 2*players + 2
+	}
+	return 5
+}
+
+// SnapshotSize is the size of a snapshot message for a number of players.
+func SnapshotSize(players int) int { return snapshotHeadSize + History*entrySize(players) }
+
+// FullStateSize is the size of a full-state message for a number of players.
+func FullStateSize(players int) int { return stateHeadSize + sim.EncodedSize(players) }
+
+// playersOf finds the number of players for which a message has the given size, or 0.
+func playersOf(size int, sizeFor func(players int) int) int {
+	for n := 2; n <= sim.MaxPlayers; n++ {
+		if size == sizeFor(n) {
+			return n
+		}
+	}
+	return 0
 }
 
 var le = binary.LittleEndian
@@ -181,6 +209,10 @@ func DecodeClient(b []byte, m *ClientMessage) error {
 			return ErrMalformed
 		}
 		m.Seq, m.Time = le.Uint32(body), le.Uint64(body[4:])
+	case TypeBegin:
+		if len(b) != headerSize {
+			return ErrMalformed
+		}
 	default:
 		return ErrUnknownType
 	}
@@ -212,10 +244,13 @@ func AppendPing(b []byte, seq uint32, clientTime uint64) []byte {
 	return le.AppendUint64(le.AppendUint32(append(b, Version, TypePing), seq), clientTime)
 }
 
+// AppendBegin encodes the host's wish to start.
+func AppendBegin(b []byte) []byte { return append(b, Version, TypeBegin) }
+
 // Applied is what the server used for one frame. It is all a client needs to simulate it.
 type Applied struct {
 	In     sim.FrameInputs
-	Source [2]uint8
+	Source [sim.MaxPlayers]uint8
 }
 
 // Snapshot is broadcast after every frame.
@@ -223,6 +258,7 @@ type Snapshot struct {
 	Frame    uint32 // the frame that was simulated
 	Checksum uint64 // of the state after it
 	Count    uint8  // valid entries in History
+	Players  uint8  // 2 to sim.MaxPlayers
 	// History[i] is what was applied on Frame-i. Unused entries are zero.
 	History [History]Applied
 }
@@ -233,8 +269,14 @@ func AppendSnapshot(b []byte, s *Snapshot) []byte {
 	b = append(le.AppendUint64(b, s.Checksum), s.Count)
 	for i := range s.History {
 		a := &s.History[i]
-		b = append(b, a.In.P[0].Buttons, a.In.P[0].Move, a.In.P[1].Buttons, a.In.P[1].Move,
-			a.Source[0]|a.Source[1]<<2|a.In.Forfeit<<4)
+		for k := range a.In.P[:s.Players] {
+			b = append(b, a.In.P[k].Buttons, a.In.P[k].Move)
+		}
+		if s.Players == 2 {
+			b = append(b, a.Source[0]|a.Source[1]<<2|a.In.Forfeit<<4)
+		} else {
+			b = append(b, a.Source[0]|a.Source[1]<<2|a.Source[2]<<4|a.Source[3]<<6, a.In.Forfeit)
+		}
 	}
 	return b
 }
@@ -243,7 +285,8 @@ func AppendSnapshot(b []byte, s *Snapshot) []byte {
 type MatchStart struct {
 	Resumed    bool
 	Slot       uint8
-	Chars      [2]uint8
+	Chars      [sim.MaxPlayers]uint8
+	Players    uint8 // 2 to sim.MaxPlayers
 	Seed       uint64
 	Frame      uint32 // the server's current frame
 	TickNanos  uint32
@@ -261,7 +304,8 @@ func AppendMatchStart(b []byte, m *MatchStart) []byte {
 	b = le.AppendUint64(b, m.Seed)
 	b = le.AppendUint32(b, m.Frame)
 	b = le.AppendUint32(b, m.TickNanos)
-	return append(append(b, m.InputDelay), m.RoomID[:]...)
+	b = append(append(b, m.InputDelay), m.RoomID[:]...)
+	return append(b, m.Chars[2:m.Players]...)
 }
 
 // AppendFullState encodes a complete state. The frame it follows is s.Frame-1.
@@ -294,6 +338,45 @@ func AppendNotice(b []byte, code, slot uint8) []byte {
 	return append(b, Version, TypeNotice, code, slot)
 }
 
+// AppendNames encodes what the players call themselves, by slot; empty if they did not say. It
+// precedes the match start.
+func AppendNames(b []byte, names []string) []byte {
+	b = append(b, Version, TypeNames)
+	for _, n := range names {
+		b = append(append(b, uint8(len(n))), n...)
+	}
+	return b
+}
+
+// Lobby is what those who wait in a private room see: who is there, in the order of their seats. The
+// first is the host, who may start the match.
+type Lobby struct {
+	You      uint8
+	Starting bool  // the match begins as soon as everybody has answered
+	Seconds  uint8 // until a full lobby starts by itself; 0 if it does not
+	Fighting uint8 // players of this room who are in a match at the moment
+	Members  []LobbyMember
+}
+
+// LobbyMember is one player in a lobby.
+type LobbyMember struct {
+	Char uint8
+	Name string
+}
+
+// AppendLobby encodes a lobby.
+func AppendLobby(b []byte, l *Lobby) []byte {
+	var flags uint8
+	if l.Starting {
+		flags = 1
+	}
+	b = append(b, Version, TypeLobby, l.You, flags, l.Seconds, l.Fighting)
+	for _, m := range l.Members {
+		b = append(append(b, m.Char, uint8(len(m.Name))), m.Name...)
+	}
+	return b
+}
+
 // ServerMessage is any message from the server. Only the fields of its Type are meaningful.
 type ServerMessage struct {
 	Type uint8
@@ -311,6 +394,8 @@ type ServerMessage struct {
 	Code     uint16    // Error, Notice
 	Text     string    // Error
 	Slot     uint8     // Notice
+	Names    []string  // Names
+	Lobby    Lobby     // Lobby
 }
 
 // DecodeServer parses a message from the server, as strictly as DecodeClient.
@@ -324,16 +409,18 @@ func DecodeServer(b []byte, m *ServerMessage) error {
 	case TypeSnapshot:
 		return decodeSnapshot(b, body, &m.Snapshot)
 	case TypeMatchStart:
-		if len(b) != matchStartSize || body[0] > 1 || body[1] > 1 {
+		players := playersOf(len(b), func(n int) int { return matchStartSize + n - 2 })
+		if players == 0 || body[0] > 1 || int(body[1]) >= players {
 			return ErrMalformed
 		}
 		m.MatchStart = MatchStart{
-			Resumed: body[0] == 1, Slot: body[1], Chars: [2]uint8{body[2], body[3]},
+			Resumed: body[0] == 1, Slot: body[1], Chars: [sim.MaxPlayers]uint8{body[2], body[3]}, Players: uint8(players),
 			Seed: le.Uint64(body[4:]), Frame: le.Uint32(body[12:]), TickNanos: le.Uint32(body[16:]),
 			InputDelay: body[20], RoomID: [8]byte(body[21:]),
 		}
+		copy(m.MatchStart.Chars[2:], body[29:])
 	case TypeFullState:
-		if len(b) != FullStateSize || body[0] >= fullReasonCount {
+		if playersOf(len(b), FullStateSize) == 0 || body[0] >= fullReasonCount {
 			return ErrMalformed
 		}
 		m.Reason, m.Checksum = body[0], le.Uint64(body[1:])
@@ -351,39 +438,86 @@ func DecodeServer(b []byte, m *ServerMessage) error {
 		}
 		m.Code, m.Text = le.Uint16(body), string(body[3:])
 	case TypeMatchEnd:
-		if len(b) != matchEndSize || body[0] >= endReasonCount || body[1] > sim.ResultDraw {
+		if len(b) != matchEndSize || body[0] >= endReasonCount || body[1] >= 1<<sim.MaxPlayers {
 			return ErrMalformed
 		}
 		m.Reason, m.Result, m.Frame, m.Checksum = body[0], body[1], le.Uint32(body[2:]), le.Uint64(body[6:])
 	case TypeNotice:
-		if len(b) != noticeSize || body[0] >= noticeCount || body[1] > 1 {
+		if len(b) != noticeSize || body[0] >= noticeCount || body[1] >= sim.MaxPlayers {
 			return ErrMalformed
 		}
 		m.Code, m.Slot = uint16(body[0]), body[1]
+	case TypeNames:
+		m.Names = nil
+		for len(body) > 0 {
+			name, rest, ok := cutName(body)
+			if !ok || len(m.Names) == sim.MaxPlayers {
+				return ErrMalformed
+			}
+			m.Names, body = append(m.Names, name), rest
+		}
+		if len(m.Names) < 2 {
+			return ErrMalformed
+		}
+	case TypeLobby:
+		if len(b) < lobbyMinSize || body[1] > 1 || body[3] > sim.MaxPlayers {
+			return ErrMalformed
+		}
+		m.Lobby = Lobby{You: body[0], Starting: body[1] == 1, Seconds: body[2], Fighting: body[3]}
+		for body = body[4:]; len(body) > 0; {
+			name, rest, ok := cutName(body[1:])
+			if !ok || len(m.Lobby.Members) == sim.MaxPlayers {
+				return ErrMalformed
+			}
+			m.Lobby.Members, body = append(m.Lobby.Members, LobbyMember{Char: body[0], Name: name}), rest
+		}
+		if int(m.Lobby.You) >= len(m.Lobby.Members) {
+			return ErrMalformed
+		}
 	default:
 		return ErrUnknownType
 	}
 	return nil
 }
 
+// cutName reads a name and its length from the front of b.
+func cutName(b []byte) (name string, rest []byte, ok bool) {
+	if len(b) < 1 || len(b) < 1+int(b[0]) {
+		return "", nil, false
+	}
+	end := 1 + int(b[0])
+	name = string(b[1:end])
+	return name, b[end:], ValidName(name)
+}
+
 func decodeSnapshot(b, body []byte, s *Snapshot) error {
-	if len(b) != SnapshotSize {
+	players := playersOf(len(b), SnapshotSize)
+	if players == 0 {
 		return ErrMalformed
 	}
+	s.Players = uint8(players)
 	s.Frame, s.Checksum, s.Count = le.Uint32(body), le.Uint64(body[4:]), body[12]
 	if s.Count == 0 || s.Count > History || uint32(s.Count-1) > s.Frame {
 		return ErrMalformed
 	}
+	size := entrySize(players)
 	for i := range s.History {
-		e := body[13+entrySize*i:]
-		a := Applied{
-			In: sim.FrameInputs{
-				P:       [2]sim.Input{{Buttons: e[0], Move: e[1]}, {Buttons: e[2], Move: e[3]}},
-				Forfeit: e[4] >> 4 & 3,
-			},
-			Source: [2]uint8{e[4] & 3, e[4] >> 2 & 3},
+		e := body[13+size*i:][:size]
+		var a Applied
+		for k := range players {
+			a.In.P[k] = sim.Input{Buttons: e[2*k], Move: e[2*k+1]}
+			a.Source[k] = e[2*players] >> (2 * k) & 3
+			if !a.In.P[k].Valid() || a.Source[k] >= sourceCount {
+				return ErrMalformed
+			}
 		}
-		if !a.In.P[0].Valid() || !a.In.P[1].Valid() || a.Source[0] >= sourceCount || a.Source[1] >= sourceCount || e[4]>>6 != 0 {
+		a.In.Forfeit = e[size-1]
+		if players == 2 {
+			a.In.Forfeit >>= 4
+		} else if players == 3 && e[2*players]>>6 != 0 {
+			return ErrMalformed
+		}
+		if a.In.Forfeit>>players != 0 {
 			return ErrMalformed
 		}
 		s.History[i] = a

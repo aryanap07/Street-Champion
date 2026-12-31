@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "id": "lola_sable",
+  "name": "Lola Sable",
+  "blurb": "Star of the Rose Theatre. Her kicks land where the music does.",
+  "health": 960,
+  "walk_forward": 720,
+  "walk_back": 640,
+  "jump_velocity": 2320,
+  "jump_drift": 900,
+  "gravity": 120,
+  "push_half_width": 15,
+  "push_height": 57,
+  "stand_hurt": [[-15, 0, 30, 88]],
+  "crouch_hurt": [[-17, 0, 34, 58]],
+  "air_hurt": [[-15, 8, 30, 78]],
+  "down_hurt": [[-32, 0, 64, 18]],
+  "moves": [
+    {
+      "id": "light_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 4,
+      "active": 3,
+      "recovery": 9,
+      "damage": 46,
+      "damage_spread": 0,
+      "hitstun": 14,
+      "blockstun": 10,
+      "knockback_hit": 450,
+      "knockback_block": 1100,
+      "cancel": {
+        "from": 4,
+        "to": 10,
+        "on": "contact",
+        "into": ["heavy_kick"]
+      },
+      "frames": [
+        {"from": 0, "to": 3, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 4, "to": 6, "hurt": [[-15, 0, 30, 88], [15, 60, 28, 12]], "hit": [[14, 60, 39, 12]]},
+        {"from": 7, "to": 15, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "heavy_punch",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 10,
+      "active": 4,
+      "recovery": 18,
+      "damage": 118,
+      "damage_spread": 0,
+      "hitstun": 23,
+      "blockstun": 15,
+      "knockback_hit": 1550,
+      "knockback_block": 1700,
+      "frames": [
+        {"from": 0, "to": 9, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 10, "to": 13, "hurt": [[-15, 0, 30, 88], [15, 50, 34, 16]], "hit": [[14, 50, 46, 18]]},
+        {"from": 14, "to": 31, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "light_kick",
+      "kind": "strike",
+      "guard": "low",
+      "air_usable": true,
+      "startup": 6,
+      "active": 3,
+      "recovery": 12,
+      "damage": 52,
+      "damage_spread": 0,
+      "hitstun": 17,
+      "blockstun": 12,
+      "knockback_hit": 400,
+      "knockback_block": 1100,
+      "cancel": {
+        "from": 6,
+        "to": 12,
+        "on": "hit",
+        "into": ["heavy_punch"]
+      },
+      "frames": [
+        {"from": 0, "to": 5, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 6, "to": 8, "hurt": [[-15, 0, 30, 88], [15, 0, 34, 14]], "hit": [[14, 0, 47, 14]]},
+        {"from": 9, "to": 20, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "heavy_kick",
+      "kind": "strike",
+      "guard": "any",
+      "air_usable": true,
+      "startup": 11,
+      "active": 6,
+      "recovery": 21,
+      "damage": 140,
+      "damage_spread": 0,
+      "hitstun": 25,
+      "blockstun": 17,
+      "knockback_hit": 1750,
+      "knockback_block": 1900,
+      "frames": [
+        {"from": 0, "to": 10, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 11, "to": 16, "hurt": [[-15, 0, 30, 88], [15, 34, 30, 44]], "hit": [[14, 34, 44, 54]]},
+        {"from": 17, "to": 37, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    },
+    {
+      "id": "throw",
+      "kind": "throw",
+      "guard": "any",
+      "air_usable": false,
+      "startup": 3,
+      "active": 2,
+      "recovery": 22,
+      "damage": 128,
+      "damage_spread": 0,
+      "hitstun": 40,
+      "blockstun": 0,
+      "knockback_hit": 1700,
+      "knockback_block": 0,
+      "frames": [
+        {"from": 0, "to": 2, "hurt": [[-15, 0, 30, 88]]},
+        {"from": 3, "to": 4, "hurt": [[-15, 0, 30, 88]], "hit": [[10, 20, 27, 40]]},
+        {"from": 5, "to": 26, "hurt": [[-15, 0, 30, 88]]}
+      ]
+    }
+  ]
+}
